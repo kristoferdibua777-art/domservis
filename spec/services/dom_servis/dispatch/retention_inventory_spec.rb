@@ -30,8 +30,8 @@ RSpec.describe DomServis::Dispatch::RetentionInventory do
       linked_dispatch_events:          1,
       detached_dispatch_events:        1,
       linked_dispatch_reports:         0,
-      linked_dispatch_report_items:   0,
-      linked_dispatch_attachments:    0,
+      linked_dispatch_report_items:    0,
+      linked_dispatch_attachments:     0,
     )
     expect(closed.reload.status).to eq('closed')
     expect(linked_event.reload.dispatch_job_id).to eq(closed.id)

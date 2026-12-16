@@ -32,8 +32,8 @@ class DomServis::Dispatch::RetentionInventory
       linked_dispatch_events:          events.where(dispatch_job_id: candidate_ids).count,
       detached_dispatch_events:        events.where(dispatch_job_id: nil, created_at: ...cutoff).count,
       linked_dispatch_reports:         reports.count,
-      linked_dispatch_report_items:   DomServis::DispatchReportItem.where(dispatch_report_id: reports.select(:id)).count,
-      linked_dispatch_attachments:    Store.where(store_object_id: attachment_type, o_id: attachment_ids).count,
+      linked_dispatch_report_items:    DomServis::DispatchReportItem.where(dispatch_report_id: reports.select(:id)).count,
+      linked_dispatch_attachments:     Store.where(store_object_id: attachment_type, o_id: attachment_ids).count,
     }
   end
 end
