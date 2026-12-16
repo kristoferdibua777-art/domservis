@@ -643,7 +643,6 @@ class DomServisDispatch extends App.ControllerSubContent
 
   aiSettingsForm: ->
     form =
-      enabled: @$('.js-ai-enabled').prop('checked') is true
       provider: @$('.js-ai-provider').val()
       model: (@$('.js-ai-model').val() || '').trim()
       auth_key: (@$('.js-ai-auth-key').val() || '').trim()
