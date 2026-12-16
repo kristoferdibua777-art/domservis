@@ -73,7 +73,16 @@ class DomServis::Dispatch::JobsController < DomServis::Dispatch::BaseController
     ensure_fields_editable!(job_update_params.keys)
     ensure_dispatch_tags_exist!(job_update_params[:work_tags]) if job_update_params.key?(:work_tags)
 
-    tracked_changes = job.with_lock { apply_update!(job, job_update_params) }
+    attributes = job_update_params
+    partner = dispatch_board_partner
+    tracked_changes = job.with_lock do
+      if partner
+        requested_organization = attributes.key?(:organization_id) ? normalized_assignee_id(attributes[:organization_id]) : job.organization_id
+        raise Exceptions::Forbidden if job.organization_id != partner.organization.id || requested_organization != partner.organization.id
+      end
+
+      apply_update!(job, attributes)
+    end
     sync_backing_ticket!(job, changes: tracked_changes)
 
     model_item_render(job)
