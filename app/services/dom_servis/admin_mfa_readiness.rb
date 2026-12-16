@@ -16,7 +16,7 @@ module DomServis
         return false if !(administrators | role_members).all? { |user| ready?(user) }
 
         selected = Array(setting.state_current[:value]).map(&:to_i)
-        setting.update!(state_current: { value: selected | [role.id] }) if !selected.include?(role.id)
+        setting.update!(state_current: { value: selected | [role.id] }) if selected.exclude?(role.id)
         true
       end
     end

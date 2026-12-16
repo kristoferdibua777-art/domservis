@@ -4,7 +4,7 @@ namespace :dom_servis do
   namespace :admin_mfa do
     desc 'Enable native MFA enrollment enforcement for one ready administrator role'
     task :enforce, %i[role_id confirmation] => :environment do |_task, args|
-      unless args[:role_id].to_s.match?(/\A[1-9][0-9]*\z/) && args[:confirmation] == 'verified-recovery'
+      if !args[:role_id].to_s.match?(%r{\A[1-9][0-9]*\z}) || args[:confirmation] != 'verified-recovery'
         abort 'Provide a role ID and verified-recovery after independently testing sign-in and recovery.'
       end
 

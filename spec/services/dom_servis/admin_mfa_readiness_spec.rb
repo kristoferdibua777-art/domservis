@@ -45,16 +45,18 @@ RSpec.describe DomServis::AdminMfaReadiness do
       create_list(:admin_only, 2)
     end
 
-    it 'preserves the existing roles when enabling the enrolled pilot role' do
+    it 'preserves the existing roles when enabling the enrolled pilot role', :aggregate_failures do
       allow(described_class).to receive(:ready?).and_return(true)
       initial = setting.state_current[:value]
       expect(described_class.enforce!(role.id)).to be true
       expect(setting.reload.state_current[:value]).to eq(initial | [role.id])
     end
 
-    it 'does not change the setting when a required account is unready' do
+    it 'does not change the setting when a required account is unready', :aggregate_failures do
       allow(described_class).to receive(:ready?).and_return(false)
-      expect { expect(described_class.enforce!(role.id)).to be false }.not_to change { setting.reload.state_current }
+      result = nil
+      expect { result = described_class.enforce!(role.id) }.not_to change { setting.reload.state_current }
+      expect(result).to be false
     end
   end
 end
