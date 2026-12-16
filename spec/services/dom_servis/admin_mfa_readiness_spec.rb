@@ -35,4 +35,26 @@ RSpec.describe DomServis::AdminMfaReadiness do
     allow(user.two_factor_preferences).to receive(:recovery_codes).and_return(nil)
     expect(described_class.ready?(user)).to be false
   end
+
+  describe '.enforce!' do
+    let(:role) { Role.find_by!(name: 'Admin') }
+    let(:setting) { Setting.find_by!(name: described_class::ENFORCED_ROLES) }
+
+    before do
+      setting.update!(state_current: { value: [Role.find_by!(name: 'Agent').id] })
+      create_list(:admin_only, 2)
+    end
+
+    it 'preserves the existing roles when enabling the enrolled pilot role' do
+      allow(described_class).to receive(:ready?).and_return(true)
+      initial = setting.state_current[:value]
+      expect(described_class.enforce!(role.id)).to be true
+      expect(setting.reload.state_current[:value]).to eq(initial | [role.id])
+    end
+
+    it 'does not change the setting when a required account is unready' do
+      allow(described_class).to receive(:ready?).and_return(false)
+      expect { expect(described_class.enforce!(role.id)).to be false }.not_to change { setting.reload.state_current }
+    end
+  end
 end

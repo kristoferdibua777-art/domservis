@@ -16,7 +16,12 @@ settings. Continue to use the existing Zammad role-based MFA configuration.
    counts only. A successful run checks enrollment, not actual recovery or all
    administrative roles. Verify additional in-scope roles and users manually.
 4. Record the existing enforced role selection. With separate approval, add only
-   the pilot role first in the native two-factor settings. Confirm regular
+   the pilot role first. For a role with administrative security permissions, run
+   `bundle exec rake 'dom_servis:admin_mfa:enforce[ROLE_ID,verified-recovery]'`
+   after recording the previous selection and manually verifying recovery.
+   The task preserves any existing role selections and refuses to write unless
+   every active role member and at least two security administrators are ready.
+   For other roles, use the native two-factor settings after manual checks. Confirm regular
    sign-in, recovery and the unenrolled user's enrollment prompt via the actual
    login routes before adding further roles. Keep a tested, enrolled
    administrator session alive during the change; do not use this preflight
