@@ -10,6 +10,7 @@ BEFORE=2026-01-01 bundle exec rake dom_servis:retention:inventory
 The task emits counts only. It does not change records, print identifiers or schedule deletions.
 Only currently closed or cancelled jobs with the corresponding terminal timestamp before the
 cutoff are counted; active, done-but-not-closed, and unstamped records are excluded.
+Direct dispatch attachments and linked report items are counted separately; backing-ticket attachments are not counted.
 Detached history has a separate count based on event creation time; it cannot be claimed as
 part of the same case. Counts are operational estimates, not a transactional snapshot.
 
