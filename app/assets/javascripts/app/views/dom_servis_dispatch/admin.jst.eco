@@ -282,8 +282,8 @@
     <section class="dom-servis-dispatch-admin__section">
       <div class="dom-servis-dispatch-admin__section-head">
         <div>
-          <h2>ИИ-разбор текста заявок (GigaChat или YandexGPT)</h2>
-          <p>Диспетчер вставляет в форму новой заявки сообщение клиента — из WhatsApp, Telegram, Авито, СМС или почты, — и поля заполняются сами. Без ИИ текст разбирается по правилам; с ИИ разбор точнее. Телефон и адрес от ИИ подставляются, только если они есть в тексте. Заявку всегда создаёт человек.</p>
+          <h2>Проверка подключения к ИИ</h2>
+          <p>Текст заявок разбирается на сервере по правилам и не отправляется провайдерам ИИ. Здесь можно проверить подключение на фиксированном тестовом примере.</p>
         </div>
       </div>
 
@@ -291,16 +291,6 @@
         <% if !@ai.loaded: %>
           <p class="dom-servis-dispatch-admin__setting-hint">Загрузка настроек…</p>
         <% else: %>
-          <div class="form-group dom-servis-dispatch-admin__setting">
-            <label>
-              <input type="checkbox" class="js-ai-enabled"<%= ' checked' if @ai.enabled %><%= ' disabled' if !@ai.authKeySet %>>
-              Разбирать текст через ИИ
-            </label>
-            <% if !@ai.authKeySet: %>
-              <p class="dom-servis-dispatch-admin__setting-hint">Сначала сохраните ключ.</p>
-            <% end %>
-          </div>
-
           <div class="form-group dom-servis-dispatch-admin__setting">
             <label for="dom-servis-ai-provider">Способ подключения</label>
             <select id="dom-servis-ai-provider" class="form-control js-ai-provider">

@@ -4,14 +4,11 @@
 # job form and checks it (decision 2026-10-14: the AI prepares and checks the
 # draft, a person creates the job).
 #
-# The text is read by the rules of DomServis::Intake::TextParser and, when an
-# admin enabled it, by GigaChat. A value from GigaChat is used only when it is
-# found in the text, so the model cannot slip in an invented phone or address.
-# The checks compare the draft with the clients and open jobs in the database.
+# Live customer messages are parsed locally. External connectivity checks
+# use a fixed synthetic sample and never take a dispatch message.
 class DomServis::Intake::TextDraft
   MAX_LENGTH = 6000
   OPEN_STATUSES = %w[pool taken in_progress done].freeze
-  PRIORITY_RANK = %w[low medium high critical].freeze
   STATUS_LABELS = {
     'pool'        => 'на стенде',
     'taken'       => 'взята мастером',
@@ -19,25 +16,18 @@ class DomServis::Intake::TextDraft
     'done'        => 'выполнена, не закрыта',
   }.freeze
 
-  DATE_HINT = %r{сегодня|завтра|понедельник|вторник|сред[уа]|четверг|пятниц|суббот|воскресен|\d{1,2}\.\d{1,2}|\d{1,2}[ \t]+(?:январ|феврал|март|апрел|ма[йя]|июн|июл|август|сентябр|октябр|ноябр|декабр)|числ}i
-  TIME_HINT = %r{\d{1,2}[:.]\d{2}|утр|вечер|дн[её]м|обед|час|(?<!\p{L})(?:после|до|с|в|к)[ \t]+\d}i
-  VISIT_TIME_FORMAT = %r{\A\d{2}:\d{2}(?:-\d{2}:\d{2})?\z}
-
-  def initialize(text:, today: nil, ai_settings: nil)
+  def initialize(text:, today: nil)
     @text = text.to_s.strip
     @today = today || Time.use_zone(Setting.get('timezone_default').presence || 'UTC') { Time.zone.today }
-    @ai_settings = ai_settings || DomServis::Intake::AISettings.current
     @checks = []
   end
 
-  attr_reader :text, :today, :ai_settings, :checks
+  attr_reader :text, :today, :checks
 
   def call
     rules = DomServis::Intake::TextParser.new(text, today:).call
-    ai = ai_suggestion
-    draft = merge(rules, ai || {})
+    draft = draft_from_rules(rules)
     client = check_draft(draft, rules[:phones])
-    Array(ai&.dig(:missing)).each { |item| add_check('info', nil, "Уточнить: #{item}") }
 
     {
       draft:  draft.compact,
@@ -45,7 +35,7 @@ class DomServis::Intake::TextDraft
       phones: rules[:phones],
       checks: checks,
       client: client,
-      ai:     ai_status,
+      ai:     { enabled: false, used: false, model: nil, error: nil },
     }
   end
 
@@ -55,40 +45,18 @@ class DomServis::Intake::TextDraft
     checks << { level:, field:, text: message }
   end
 
-  def ai_suggestion
-    return if !ai_settings.usable?
-
-    DomServis::Intake::AIParser.new(text:, today:, settings: ai_settings).call
-  rescue DomServis::Intake::AIError => e
-    @ai_error = e.message
-    nil
-  rescue => e
-    Rails.logger.error "Dom-Servis text draft: AI reading failed: #{e.class}: #{e.message}"
-    @ai_error = 'Ошибка при разборе ответа ИИ.'
-    nil
-  end
-
-  def ai_status
-    {
-      enabled: ai_settings.usable?,
-      used:    ai_settings.usable? && @ai_error.nil?,
-      model:   ai_settings.usable? ? ai_settings.model : nil,
-      error:   @ai_error,
-    }
-  end
-
-  def merge(rules, suggestion)
-    visit_date = ai_visit_date(suggestion[:visit_date], rules) || rules[:visit_date]
+  def draft_from_rules(rules)
+    visit_date = rules[:visit_date]
     draft = {
-      client_phone: verified_phone(suggestion[:client_phone], rules[:phones]),
-      client_name:  verified_name(suggestion[:client_name]) || rules[:client_name],
-      address:      verified_address(suggestion[:address]) || rules[:address],
-      service_type: suggestion[:service_type] || rules[:service_type],
-      priority:     higher_priority(suggestion[:priority], rules[:priority]),
+      client_phone: rules[:phones].first,
+      client_name:  rules[:client_name],
+      address:      rules[:address],
+      service_type: rules[:service_type],
+      priority:     rules[:priority],
       visit_date:   visit_date,
       visit_day:    visit_date && DomServis::Intake::TextParser::VISIT_DAYS[Date.parse(visit_date).wday],
-      visit_time:   ai_visit_time(suggestion[:visit_time], rules) || rules[:visit_time],
-      description:  suggestion[:description] || rules[:description],
+      visit_time:   rules[:visit_time],
+      description:  rules[:description],
     }
     draft[:work_tags] = work_tags(draft)
     # The description leaves out the contacts and greetings; the job keeps
@@ -103,60 +71,6 @@ class DomServis::Intake::TextDraft
     DomServis::WorkTagCatalog.infer(text: [draft[:service_type], draft[:description]].compact.join("\n"), address: draft[:address]).presence
   end
 
-  # The digits of a phone from GigaChat have to be in the text.
-  def verified_phone(value, phones)
-    return phones.first if value.blank?
-
-    phone = DomServis::Dispatch::ClientResolver.normalize_phone(value.to_s.gsub(%r{[^\d+]}, ''))
-    return phone if phone && text.gsub(%r{\D}, '').include?(phone.last(10))
-
-    add_check('warning', 'client_phone', "ИИ предложил номер #{value}, которого нет в тексте, — номер не подставлен.")
-    phones.first
-  end
-
-  def verified_name(value)
-    return if value.blank?
-    return value if value.split.all? { |word| text.downcase.include?(word.downcase) }
-
-    add_check('warning', 'client_name', "ИИ предложил имя «#{value}», которого нет в тексте, — имя не подставлено.")
-    nil
-  end
-
-  # Every number of the address and at least one of its words (by the first
-  # four letters, so "ул. Ленина" and "улица Ленина" both match) are in the text.
-  def verified_address(value)
-    return if value.blank?
-
-    source = text.downcase
-    numbers = value.scan(%r{\d+})
-    words = value.downcase.scan(%r{\p{L}{4,}})
-    return value if numbers.all? { |number| text.scan(%r{\d+}).include?(number) } && (words.empty? || words.any? { |word| source.include?(word.first(4)) })
-
-    add_check('warning', 'address', 'Адрес от ИИ не найден в тексте — взят адрес, найденный по правилам.')
-    nil
-  end
-
-  def higher_priority(*values)
-    values.compact.select { |value| PRIORITY_RANK.include?(value) }.max_by { |value| PRIORITY_RANK.index(value) }
-  end
-
-  # A date from GigaChat counts only when the text speaks of a date at all.
-  def ai_visit_date(value, rules)
-    return if value.blank? || (rules[:visit_date].blank? && !text.match?(DATE_HINT))
-
-    date = Date.iso8601(value)
-    date.iso8601 if date.between?(today - 1, today + 120)
-  rescue Date::Error
-    nil
-  end
-
-  def ai_visit_time(value, rules)
-    return if value.blank? || (rules[:visit_time].blank? && !text.match?(TIME_HINT))
-
-    compact = value.delete(' ').tr('–—', '--')
-    compact if compact.match?(VISIT_TIME_FORMAT)
-  end
-
   def check_draft(draft, phones)
     check_phone(draft, phones)
     client = check_client(draft)
@@ -164,7 +78,6 @@ class DomServis::Intake::TextDraft
     check_address(draft)
     add_check('warning', 'service_type', 'Не понятно, какие работы нужны, — укажите тип работ.') if draft[:service_type].blank?
     check_visit_date(draft)
-    add_ai_check
     client
   end
 
@@ -188,14 +101,6 @@ class DomServis::Intake::TextDraft
     return if draft[:visit_date].blank? || Date.parse(draft[:visit_date]) >= today
 
     add_check('warning', 'visit_date', "Дата визита #{Date.parse(draft[:visit_date]).strftime('%d.%m.%Y')} уже прошла.")
-  end
-
-  def add_ai_check
-    if @ai_error
-      add_check('warning', nil, "ИИ не ответил: #{@ai_error} Поля заполнены по правилам — проверьте их.")
-    elsif ai_settings.usable?
-      add_check('ok', nil, "Текст проверен ИИ (#{ai_settings.model}).")
-    end
   end
 
   # Looks the phone up among the clients and earlier jobs: a known client,
