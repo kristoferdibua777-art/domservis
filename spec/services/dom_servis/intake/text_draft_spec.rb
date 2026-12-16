@@ -5,6 +5,7 @@ require 'rails_helper'
 RSpec.describe DomServis::Intake::TextDraft do
   let(:today)  { Date.new(2026, 10, 14) }
   let(:text)   { 'Котёл Baxi не греет. Адрес: ул. Ленина 5, кв. 12. Тел 8 900 123-45-67, Ирина' }
+
   def draft(value = text)
     described_class.new(text: value, today:).call
   end
@@ -51,9 +52,11 @@ RSpec.describe DomServis::Intake::TextDraft do
   it 'parses locally even when external AI settings were previously enabled', :aggregate_failures do
     Setting.set(DomServis::Intake::AISettings::SETTING_NAME, { 'enabled' => true, 'auth_key' => 'synthetic-test-key' })
 
-    expect(DomServis::Intake::AIParser).not_to receive(:new)
+    allow(DomServis::Intake::AIParser).to receive(:new).and_call_original
 
     result = draft("#{text}. Завтра в 10:00")
+
+    expect(DomServis::Intake::AIParser).not_to have_received(:new)
     expect(result[:draft]).to include(
       client_phone: '+79001234567',
       address:      'ул. Ленина 5, кв. 12',
