@@ -5,32 +5,13 @@ require 'rails_helper'
 RSpec.describe DomServis::Intake::TextDraft do
   let(:today)  { Date.new(2026, 10, 14) }
   let(:text)   { 'Котёл Baxi не греет. Адрес: ул. Ленина 5, кв. 12. Тел 8 900 123-45-67, Ирина' }
-  let(:ai_off) { DomServis::Intake::AISettings.new({}) }
-  let(:ai_on)  { DomServis::Intake::AISettings.new('enabled' => true, 'auth_key' => 'a2V5OnNlY3JldGtleTEyMzQ=', 'model' => 'GigaChat-2-Pro') }
-  let(:ai_answer) do
-    {
-      client_name:  'Ирина',
-      client_phone: '+7 999 000-00-00',
-      address:      'улица Ленина, дом 5, квартира 12',
-      service_type: 'Газовый котёл: Не греет · Baxi',
-      priority:     'medium',
-      visit_date:   '2026-10-14',
-      visit_time:   '10:00',
-      description:  'Котёл Baxi не греет.',
-      missing:      ['Номер подъезда'],
-    }
-  end
 
-  def draft(value = text, settings: ai_off)
-    described_class.new(text: value, today:, ai_settings: settings).call
+  def draft(value = text)
+    described_class.new(text: value, today:).call
   end
 
   def check_texts(result)
     result[:checks].map { |check| "#{check[:level]}: #{check[:text]}" }
-  end
-
-  def answer_with(answer)
-    allow(DomServis::Intake::AIParser).to receive(:new).and_return(instance_double(DomServis::Intake::AIParser, call: answer))
   end
 
   context 'without GigaChat' do
@@ -68,57 +49,21 @@ RSpec.describe DomServis::Intake::TextDraft do
     end
   end
 
-  context 'with GigaChat' do
-    before { answer_with(ai_answer) }
+  it 'parses locally even when external AI settings were previously enabled', :aggregate_failures do
+    Setting.set(DomServis::Intake::AISettings::SETTING_NAME, { 'enabled' => true, 'auth_key' => 'synthetic-test-key' })
 
-    it 'uses only the values found in the text', :aggregate_failures do
-      result = draft(settings: ai_on)
+    allow(DomServis::Intake::AIParser).to receive(:new).and_call_original
 
-      expect(result[:draft]).to include(
-        client_phone: '+79001234567',
-        address:      'улица Ленина, дом 5, квартира 12',
-        service_type: 'Газовый котёл: Не греет · Baxi',
-        priority:     'high',
-        description:  'Котёл Baxi не греет.',
-        comment:      "Исходный текст:\n#{text}",
-      )
-      expect(result[:draft]).not_to include(:visit_date, :visit_time)
-      expect(check_texts(result)).to include(
-        'warning: ИИ предложил номер +7 999 000-00-00, которого нет в тексте, — номер не подставлен.',
-        'info: Уточнить: Номер подъезда',
-        'ok: Текст проверен ИИ (GigaChat-2-Pro).',
-      )
-      expect(result[:ai]).to eq(enabled: true, used: true, model: 'GigaChat-2-Pro', error: nil)
-    end
+    result = draft("#{text}. Завтра в 10:00")
 
-    it 'drops an address that is not in the text', :aggregate_failures do
-      answer_with(ai_answer.merge(address: 'проспект Мира 40'))
-      result = draft(settings: ai_on)
-
-      expect(result[:draft][:address]).to eq('ул. Ленина 5, кв. 12')
-      expect(check_texts(result)).to include('warning: Адрес от ИИ не найден в тексте — взят адрес, найденный по правилам.')
-    end
-
-    it 'takes the date and time when the text names them' do
-      answer_with(ai_answer.merge(visit_date: '2026-10-15', visit_time: '10:00'))
-
-      expect(draft("#{text}. Завтра в 10:00", settings: ai_on)[:draft]).to include(visit_date: '2026-10-15', visit_day: 'thu', visit_time: '10:00')
-    end
-
-    it 'keeps an emergency critical' do
-      answer_with(ai_answer.merge(client_phone: '89001112233', address: 'ул. Мира 3'))
-
-      expect(draft('Пахнет газом! ул. Мира 3, 89001112233', settings: ai_on)[:draft]).to include(priority: 'critical', client_phone: '+79001112233')
-    end
-
-    it 'falls back to the rules when GigaChat fails', :aggregate_failures do
-      allow(DomServis::Intake::AIParser).to receive(:new).and_raise(DomServis::Intake::AIError, 'В GigaChat закончились оплаченные токены.')
-      result = draft(settings: ai_on)
-
-      expect(result[:draft]).to include(client_phone: '+79001234567', address: 'ул. Ленина 5, кв. 12')
-      expect(result[:ai]).to include(used: false, error: 'В GigaChat закончились оплаченные токены.')
-      expect(check_texts(result)).to include('warning: ИИ не ответил: В GigaChat закончились оплаченные токены. Поля заполнены по правилам — проверьте их.')
-    end
+    expect(DomServis::Intake::AIParser).not_to have_received(:new)
+    expect(result[:draft]).to include(
+      client_phone: '+79001234567',
+      address:      'ул. Ленина 5, кв. 12',
+      visit_date:   '2026-10-15',
+      visit_time:   '10:00',
+    )
+    expect(result[:ai]).to eq(enabled: false, used: false, model: nil, error: nil)
   end
 
   context 'with a known client' do
