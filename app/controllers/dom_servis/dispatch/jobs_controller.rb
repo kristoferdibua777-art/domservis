@@ -75,11 +75,14 @@ class DomServis::Dispatch::JobsController < DomServis::Dispatch::BaseController
 
     attributes = job_update_params
     partner = dispatch_board_partner
-    if partner && attributes.key?(:organization_id) && normalized_assignee_id(attributes[:organization_id]) != partner.organization.id
-      raise Exceptions::Forbidden
-    end
+    tracked_changes = job.with_lock do
+      if partner
+        requested_organization = attributes.key?(:organization_id) ? normalized_assignee_id(attributes[:organization_id]) : job.organization_id
+        raise Exceptions::Forbidden if job.organization_id != partner.organization.id || requested_organization != partner.organization.id
+      end
 
-    tracked_changes = job.with_lock { apply_update!(job, attributes) }
+      apply_update!(job, attributes)
+    end
     sync_backing_ticket!(job, changes: tracked_changes)
 
     model_item_render(job)
