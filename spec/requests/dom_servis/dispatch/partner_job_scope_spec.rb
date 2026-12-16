@@ -13,9 +13,9 @@ RSpec.describe 'DomServis partner board job scope', authenticated_as: :dispatche
       user.roles << Role.find_by!(name: 'Dom-Servis Admin')
     end
   end
-  let(:organization) { create(:organization) }
+  let(:organization)       { create(:organization) }
   let(:other_organization) { create(:organization) }
-  let(:partner) { DomServis::Dispatch::BoardPartner.new(source: nil, organization:) }
+  let(:partner)            { DomServis::Dispatch::BoardPartner.new(source: nil, organization:) }
 
   before do
     DomServis::DispatchRoleCatalog.sync!(actor_id: 1)
@@ -64,7 +64,7 @@ RSpec.describe 'DomServis partner board job scope', authenticated_as: :dispatche
     expect(job.reload.organization_id).to eq(organization.id)
   end
 
-  context 'for an internal dispatcher without a board organization' do
+  context 'with an internal dispatcher without a board organization' do
     let(:partner) { nil }
 
     it 'retains the internal dispatch list', :aggregate_failures do
@@ -77,7 +77,7 @@ RSpec.describe 'DomServis partner board job scope', authenticated_as: :dispatche
     end
   end
 
-  context 'for a DomServis administrator', authenticated_as: :admin do
+  context 'with a DomServis administrator', authenticated_as: :admin do
     it 'retains the administrative dispatch list', :aggregate_failures do
       jobs = [create_job(organization), create_job(other_organization), create_job(nil)]
 
