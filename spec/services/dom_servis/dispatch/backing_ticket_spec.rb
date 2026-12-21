@@ -49,7 +49,9 @@ RSpec.describe 'Dom-Servis backing ticket bridge' do
     expect(ticket).to be_persisted
     expect(dispatch_job.reload.ticket_id).to eq(ticket.id)
     expect(ticket.group_id).to eq(group.id)
-    expect(ticket.organization_id).to eq(organization.id)
+    expect(ticket.organization_id).to be_nil
+    expect(dispatch_job.organization_id).to eq(organization.id)
+    expect(ticket.articles.last.body).to include("Organization: #{organization.name}")
     expect(ticket.owner_id).to eq(master.id)
     expect(ticket.title).to include(dispatch_job.job_code, 'Boiler repair', 'Lenina 10')
     expect(ticket.dom_servis_job_code).to eq(dispatch_job.job_code)
@@ -66,8 +68,8 @@ RSpec.describe 'Dom-Servis backing ticket bridge' do
     blocked_group    = create(:group, name: '999 Blocked Group')
     operator         = create(:agent, groups: [accessible_group])
 
-    previous_group_setting = Setting.get('dom_servis_dispatch_backing_ticket_group_id')
-    Setting.set('dom_servis_dispatch_backing_ticket_group_id', blocked_group.id, validate: false)
+    allow(Setting).to receive(:get).and_call_original
+    allow(Setting).to receive(:get).with('dom_servis_dispatch_backing_ticket_group_id').and_return(blocked_group.id)
 
     fallback_job = DomServis::DispatchJob.create!(
       service_type: 'Washing machine repair',
@@ -92,8 +94,6 @@ RSpec.describe 'Dom-Servis backing ticket bridge' do
     expect(ticket).to be_persisted
     expect(ticket.group_id).to eq(accessible_group.id)
     expect(fallback_job.reload.ticket_id).to eq(ticket.id)
-  ensure
-    Setting.set('dom_servis_dispatch_backing_ticket_group_id', previous_group_setting, validate: false)
   end
 
   it 'syncs key dispatch changes into the existing backing ticket and appends an internal note' do
