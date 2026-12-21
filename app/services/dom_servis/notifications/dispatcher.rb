@@ -18,13 +18,20 @@ class DomServis::Notifications::Dispatcher
   # type names. These become TypeLookup entries in Zammad's notification
   # vocabulary and are shown in the notification dropdown.
   NOTIFICATION_TYPES = {
-    new_pool_job:        'create',           # a job entered the shared pool
-    assigned_to_you:     'Assigned to you',  # a job was assigned to this master
-    job_taken:           'update',           # someone claimed a pool job
-    job_released:        'update',           # a claimed job was returned to pool
-    job_unclaimed:       'reminder_reached', # escalation: still in pool past the deadline
-    job_cancelled:       'update',
-    job_done:            'update',
+    new_pool_job:    'create', # a job entered the shared pool
+    # rubocop:disable Zammad/DetectTranslatableString -- this is the
+    # OnlineNotification#type value (see online_notification_type below,
+    # consumed by OnlineNotification.add(type: ...)), a controlled
+    # identifier the frontend matches on for icon/behavior, not display
+    # text. Wrapping it in __() would break that match once a translation
+    # for the phrase exists.
+    assigned_to_you: 'Assigned to you', # a job was assigned to this master
+    # rubocop:enable Zammad/DetectTranslatableString
+    job_taken:       'update',           # someone claimed a pool job
+    job_released:    'update',           # a claimed job was returned to pool
+    job_unclaimed:   'reminder_reached', # escalation: still in pool past the deadline
+    job_cancelled:   'update',
+    job_done:        'update',
   }.freeze
 
   def initialize(job:, event_type:, recipients:, actor: nil)
@@ -43,6 +50,42 @@ class DomServis::Notifications::Dispatcher
       deliver_in_app(user)
       deliver_web_push(user)
     end
+  end
+
+  # Returns the users who hold any of the given Dom-Servis permission keys
+  # and are active. Used by callers to resolve recipient lists.
+  #
+  # Kept above `private` deliberately: `private` only affects instance
+  # methods, not `def self.x` singleton methods, so this was already
+  # public in practice despite previously sitting textually after
+  # `private` (RuboCop's Lint/IneffectiveAccessModifier flagged that
+  # mismatch). It has real external callers
+  # (DomServis::DispatchEscalationJob, DomServis::DispatchJob), so it must
+  # stay public - moving it here just makes that honest instead of
+  # relying on `private_class_method`, which is not used.
+  def self.recipients_for_permissions(*permission_keys)
+    role_ids = Role.with_permissions(permission_keys.flatten).pluck(:id)
+    return User.none if role_ids.blank?
+
+    User.joins(:roles).where(roles: { id: role_ids }, users: { active: true }).distinct
+  end
+
+  # Who is told that a job has just appeared on the stand: the masters it
+  # fits (directions and areas, see DomServis::MasterRate.fitting) and the
+  # dispatchers and admins who run the stand. Whoever entered the job on the
+  # board already knows about it. A job from a request source only has a
+  # stand-in creator, so nobody is left out there.
+  def self.recipients_for_new_pool_job(job)
+    staff      = recipients_for_permissions('dom_servis.dispatcher', 'dom_servis.admin').to_a
+    recipients = User.where(id: (staff + masters_for_job(job)).map(&:id).uniq)
+    return recipients if job.request_source_id.present?
+
+    recipients.where.not(id: job.created_by_id)
+  end
+
+  # The masters a job fits, or all masters when it fits nobody.
+  def self.masters_for_job(job)
+    DomServis::MasterRate.fitting(job, recipients_for_permissions('dom_servis.master').to_a)
   end
 
   private
@@ -80,7 +123,7 @@ class DomServis::Notifications::Dispatcher
     {
       title: push_title,
       body:  push_body(user),
-      url:   "/dispatch/",
+      url:   '/dispatch/',
       tag:   "dom-servis-job-#{job.id}",
     }
   end
@@ -88,7 +131,7 @@ class DomServis::Notifications::Dispatcher
   def push_title
     case event_type
     when :new_pool_job, :job_released
-      'Новая заявка в пуле'
+      'Новая заявка на стенде'
     when :assigned_to_you
       'Вам назначена заявка'
     when :job_unclaimed
@@ -102,9 +145,12 @@ class DomServis::Notifications::Dispatcher
     end
   end
 
-  def push_body(user)
+  def push_body(_user)
     parts = [job.service_type, job.address].compact_blank
-    parts << job.job_code if job.job_code.present?
+    # Same job number as on the board: the backing ticket's number, job_code
+    # only until the ticket exists.
+    job_number = job.ticket&.number.presence || job.job_code.presence
+    parts << job_number if job_number
 
     case event_type
     when :new_pool_job, :job_released
@@ -120,14 +166,5 @@ class DomServis::Notifications::Dispatcher
 
   def online_notification_type
     NOTIFICATION_TYPES.fetch(event_type, 'update')
-  end
-
-  # Returns the users who hold any of the given Dom-Servis permission keys
-  # and are active. Used by callers to resolve recipient lists.
-  def self.recipients_for_permissions(*permission_keys)
-    role_ids = Role.with_permissions(permission_keys.flatten).pluck(:id)
-    return User.none if role_ids.blank?
-
-    User.joins(:roles).where(roles: { id: role_ids }, users: { active: true }).distinct
   end
 end

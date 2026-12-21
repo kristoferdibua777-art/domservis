@@ -274,22 +274,28 @@ RSpec.describe 'Form', type: :request do
       let(:forged_org)   { create(:organization, name: 'Forged Org') }
 
       before do
+        # DomServis::Intake::DispatchJobCreator#actor_user looks up any user
+        # with the ticket.agent permission to attribute the dispatch job to;
+        # without one present it raises "Dom-Servis intake requires an
+        # available ticket agent user."
+        create(:agent, groups: [group])
+
         Setting.set('form_ticket_create', true)
         Setting.set('form_ticket_create_group_id', group.id)
         Setting.set('form_allowed_params', %w[
-          organization_id
-          dom_servis_service_type
-          dom_servis_address
-          dom_servis_client_name
-          dom_servis_client_phone
-          dom_servis_visit_day
-          dom_servis_visit_date
-          dom_servis_visit_time
-          dom_servis_dispatch_priority
-          dom_servis_description
-          dom_servis_comment
-          dom_servis_work_tags
-        ])
+                      organization_id
+                      dom_servis_service_type
+                      dom_servis_address
+                      dom_servis_client_name
+                      dom_servis_client_phone
+                      dom_servis_visit_day
+                      dom_servis_visit_date
+                      dom_servis_visit_time
+                      dom_servis_dispatch_priority
+                      dom_servis_description
+                      dom_servis_comment
+                      dom_servis_work_tags
+                    ])
         Setting.set('dom_servis_form_intake_enabled', true)
         Setting.set('dom_servis_form_organization_id', partner_org.id)
 
@@ -298,24 +304,24 @@ RSpec.describe 'Form', type: :request do
 
       it 'creates a dispatch job from the form ticket and binds the configured partner organization' do
         params = {
-          fingerprint: fingerprint,
-          token:       token,
-          name:        'Bob Smith',
-          email:       'discard@zammad.com',
-          title:       'Need help with boiler',
-          body:        'The boiler is leaking and needs inspection.',
-          organization_id: forged_org.id,
-          dom_servis_service_type: 'Boiler repair',
-          dom_servis_address:      'Lenina 10',
-          dom_servis_client_name:   'Bob Smith',
-          dom_servis_client_phone:  '+79001234567',
-          dom_servis_visit_day:     'mon',
-          dom_servis_visit_date:    '2026-03-23',
-          dom_servis_visit_time:    '10:00-12:00',
+          fingerprint:                  fingerprint,
+          token:                        token,
+          name:                         'Bob Smith',
+          email:                        'discard@zammad.com',
+          title:                        'Need help with boiler',
+          body:                         'The boiler is leaking and needs inspection.',
+          organization_id:              forged_org.id,
+          dom_servis_service_type:      'Boiler repair',
+          dom_servis_address:           'Lenina 10',
+          dom_servis_client_name:       'Bob Smith',
+          dom_servis_client_phone:      '+79001234567',
+          dom_servis_visit_day:         'mon',
+          dom_servis_visit_date:        '2026-03-23',
+          dom_servis_visit_time:        '10:00-12:00',
           dom_servis_dispatch_priority: 'high',
-          dom_servis_description:   'Need replacement and inspection.',
-          dom_servis_comment:       'Call before arrival',
-          dom_servis_work_tags:     'boiler,urgent',
+          dom_servis_description:       'Need replacement and inspection.',
+          dom_servis_comment:           'Call before arrival',
+          dom_servis_work_tags:         'boiler,urgent',
         }
 
         post '/api/v1/form_submit', params: params, as: :json
@@ -347,24 +353,49 @@ RSpec.describe 'Form', type: :request do
         expect(ticket.preferences.dig('dom_servis_intake', 'source')).to eq('form')
       end
 
+      it 'tags the job from the words of the request, without the contact lines', :aggregate_failures do
+        description = "Заявка клиента через форму по ссылке.\nЧто: Газовый котёл: Не греет отопление\nМарка и модель: Baxi Eco Four\nАдрес: Калининград, ул. Нева 5\nИмя: Ирина\nТелефон: +79001234567"
+        params = {
+          fingerprint:                  fingerprint,
+          token:                        token,
+          name:                         'Ирина',
+          email:                        'discard@zammad.com',
+          title:                        'Газовый котёл: Не греет отопление · Baxi Eco Four',
+          body:                         description,
+          dom_servis_service_type:      'Газовый котёл: Не греет отопление · Baxi Eco Four',
+          dom_servis_address:           'Калининград, ул. Нева 5',
+          dom_servis_client_name:       'Ирина',
+          dom_servis_client_phone:      '+79001234567',
+          dom_servis_visit_date:        '2026-03-23',
+          dom_servis_dispatch_priority: 'medium',
+          dom_servis_description:       description,
+        }
+
+        post '/api/v1/form_submit', params: params, as: :json
+
+        expect(response).to have_http_status(:ok)
+        job = DomServis::DispatchJob.find_by(ticket_id: json_response['ticket']['id'])
+        expect(job.work_tags).to eq(['Газовый котёл', 'Не греет', 'Baxi', 'Калининград'])
+      end
+
       it 'infers weekday from visit_date when the partner form does not send visit_day' do
         params = {
-          fingerprint: fingerprint,
-          token:       token,
-          name:        'Bob Smith',
-          email:       'discard@zammad.com',
-          title:       'Need help with boiler',
-          body:        'The boiler is leaking and needs inspection.',
-          dom_servis_service_type: 'Boiler repair',
-          dom_servis_address:      'Lenina 10',
-          dom_servis_client_name:   'Bob Smith',
-          dom_servis_client_phone:  '+79001234567',
-          dom_servis_visit_date:    '2026-03-23',
-          dom_servis_visit_time:    '10:00',
+          fingerprint:                  fingerprint,
+          token:                        token,
+          name:                         'Bob Smith',
+          email:                        'discard@zammad.com',
+          title:                        'Need help with boiler',
+          body:                         'The boiler is leaking and needs inspection.',
+          dom_servis_service_type:      'Boiler repair',
+          dom_servis_address:           'Lenina 10',
+          dom_servis_client_name:       'Bob Smith',
+          dom_servis_client_phone:      '+79001234567',
+          dom_servis_visit_date:        '2026-03-23',
+          dom_servis_visit_time:        '10:00',
           dom_servis_dispatch_priority: 'high',
-          dom_servis_description:   'Need replacement and inspection.',
-          dom_servis_comment:       'Call before arrival',
-          dom_servis_work_tags:     'boiler,urgent',
+          dom_servis_description:       'Need replacement and inspection.',
+          dom_servis_comment:           'Call before arrival',
+          dom_servis_work_tags:         'boiler,urgent',
         }
 
         post '/api/v1/form_submit', params: params, as: :json
@@ -383,21 +414,21 @@ RSpec.describe 'Form', type: :request do
 
       it 'creates a dispatch job when the partner form does not expose an email field' do
         params = {
-          fingerprint: fingerprint,
-          token:       token,
-          name:        'Bob Smith',
-          title:       'Need help with boiler',
-          body:        'The boiler is leaking and needs inspection.',
-          dom_servis_service_type: 'Boiler repair',
-          dom_servis_address:      'Lenina 10',
-          dom_servis_client_name:   'Bob Smith',
-          dom_servis_client_phone:  '+79001234567',
-          dom_servis_visit_date:    '2026-03-23',
-          dom_servis_visit_time:    '10:00',
+          fingerprint:                  fingerprint,
+          token:                        token,
+          name:                         'Bob Smith',
+          title:                        'Need help with boiler',
+          body:                         'The boiler is leaking and needs inspection.',
+          dom_servis_service_type:      'Boiler repair',
+          dom_servis_address:           'Lenina 10',
+          dom_servis_client_name:       'Bob Smith',
+          dom_servis_client_phone:      '+79001234567',
+          dom_servis_visit_date:        '2026-03-23',
+          dom_servis_visit_time:        '10:00',
           dom_servis_dispatch_priority: 'high',
-          dom_servis_description:   'Need replacement and inspection.',
-          dom_servis_comment:       'Call before arrival',
-          dom_servis_work_tags:     'boiler,urgent',
+          dom_servis_description:       'Need replacement and inspection.',
+          dom_servis_comment:           'Call before arrival',
+          dom_servis_work_tags:         'boiler,urgent',
         }
 
         post '/api/v1/form_submit', params: params, as: :json
@@ -414,30 +445,101 @@ RSpec.describe 'Form', type: :request do
         expect(ticket.customer.email).to be_present
         expect(ticket.preferences.dig('dom_servis_intake', 'partner_org_id')).to eq(partner_org.id)
       end
+
+      it 'keeps the photos of the form on the ticket and copies them to the dispatch job', :aggregate_failures do
+        params = {
+          fingerprint:             fingerprint,
+          token:                   token,
+          name:                    'Bob Smith',
+          title:                   'Need help with boiler',
+          body:                    'The boiler is leaking and needs inspection.',
+          dom_servis_service_type: 'Boiler repair',
+          dom_servis_address:      'Lenina 10',
+          dom_servis_client_name:  'Bob Smith',
+          dom_servis_client_phone: '+79001234567',
+          dom_servis_visit_date:   '2026-03-23',
+          dom_servis_visit_time:   '10:00',
+          file:                    [fixture_file_upload('image/small.png', 'image/png')],
+        }
+
+        post '/api/v1/form_submit', params: params
+
+        expect(response).to have_http_status(:ok)
+        expect(json_response['errors']).to be_falsey
+
+        ticket = Ticket.find(json_response['ticket']['id'])
+        job = DomServis::DispatchJob.find_by(ticket_id: ticket.id)
+        photo = job.attachments.first
+
+        expect(ticket.articles.first.attachments.map(&:filename)).to eq(['small.png'])
+        expect(job.attachments.map(&:filename)).to eq(['small.png'])
+        expect(photo.preferences).to include('dom_servis_kind' => 'intake_attachment', 'Mime-Type' => 'image/png')
+        expect(photo.size).to eq(ticket.articles.first.attachments.first.size)
+      end
+
+      it 'rejects a form file that is not an image', :aggregate_failures do
+        params = {
+          fingerprint: fingerprint,
+          token:       token,
+          name:        'Bob Smith',
+          title:       'Need help with boiler',
+          body:        'The boiler is leaking and needs inspection.',
+          file:        [fixture_file_upload('csv_import/organization/simple.csv', 'text/csv')],
+        }
+
+        expect { post '/api/v1/form_submit', params: params }.not_to change(Ticket, :count)
+        expect(json_response['errors']).to include('file' => 'invalid')
+      end
+
+      it 'rejects more than five photos', :aggregate_failures do
+        params = {
+          fingerprint: fingerprint,
+          token:       token,
+          name:        'Bob Smith',
+          title:       'Need help with boiler',
+          body:        'The boiler is leaking and needs inspection.',
+          file:        Array.new(6) { fixture_file_upload('image/small.png', 'image/png') },
+        }
+
+        expect { post '/api/v1/form_submit', params: params }.not_to change(Ticket, :count)
+        expect(json_response['errors']).to include('file' => 'too_many')
+      end
     end
 
     context 'when two partners use the same transport', db_strategy: :reset do
       let(:fingerprint_a)  { SecureRandom.hex(40) }
       let(:fingerprint_b)  { SecureRandom.hex(40) }
+      let(:token)          { json_response['token'] }
+      let(:group)          { create(:group, name: '000 Partner Transport Group') }
+      let(:partner_org)    { create(:organization, name: 'Dom-Servis Partner A Org') }
+      let(:forged_org)     { create(:organization, name: 'Dom-Servis Partner B Org') }
+      # See the 'Dom-Servis intake bridge' context above: DispatchJobCreator
+      # needs an existing ticket.agent user, and RequestSource itself (via
+      # HasDefaultModelUserRelations) requires created_by/updated_by.
+      let!(:agent)         { create(:agent, groups: [group]) }
       let(:request_source_a) do
         DomServis::RequestSource.create!(
-          name:           'Partner A Form',
-          partner_key:    'partner-a-form',
-          organization:   partner_org,
-          transport_kind: 'zammad_form',
-          status:         'active',
-          allowed_domains: ['partner-a.example.com'],
+          name:               'Partner A Form',
+          partner_key:        'partner-a-form',
+          organization:       partner_org,
+          transport_kind:     'zammad_form',
+          status:             'active',
+          allowed_domains:    ['partner-a.example.com'],
           privacy_policy_url: 'https://partner-a.example.com/privacy',
+          created_by:         agent,
+          updated_by:         agent,
         )
       end
       let(:request_source_b) do
         DomServis::RequestSource.create!(
-          name:           'Partner B Form',
-          partner_key:    'partner-b-form',
-          organization:   forged_org,
-          transport_kind: 'zammad_form',
-          status:         'active',
+          name:            'Partner B Form',
+          partner_key:     'partner-b-form',
+          organization:    forged_org,
+          transport_kind:  'zammad_form',
+          status:          'active',
           allowed_domains: ['partner-b.example.com'],
+          created_by:      agent,
+          updated_by:      agent,
         )
       end
 
@@ -445,19 +547,19 @@ RSpec.describe 'Form', type: :request do
         Setting.set('form_ticket_create', true)
         Setting.set('form_ticket_create_group_id', group.id)
         Setting.set('form_allowed_params', %w[
-          organization_id
-          dom_servis_service_type
-          dom_servis_address
-          dom_servis_client_name
-          dom_servis_client_phone
-          dom_servis_visit_day
-          dom_servis_visit_date
-          dom_servis_visit_time
-          dom_servis_dispatch_priority
-          dom_servis_description
-          dom_servis_comment
-          dom_servis_work_tags
-        ])
+                      organization_id
+                      dom_servis_service_type
+                      dom_servis_address
+                      dom_servis_client_name
+                      dom_servis_client_phone
+                      dom_servis_visit_day
+                      dom_servis_visit_date
+                      dom_servis_visit_time
+                      dom_servis_dispatch_priority
+                      dom_servis_description
+                      dom_servis_comment
+                      dom_servis_work_tags
+                    ])
 
         post '/api/v1/form_config', params: { fingerprint: fingerprint_a, request_source_token: request_source_a.embed_token }, as: :json
         expect(response).to have_http_status(:ok)
@@ -467,24 +569,24 @@ RSpec.describe 'Form', type: :request do
 
       it 'creates distinct dispatch jobs for different partner sources' do
         params_a = {
-          fingerprint: fingerprint_a,
-          request_source_token: request_source_a.embed_token,
-          token: token,
-          name: 'Bob Smith',
-          email: 'discard@zammad.com',
-          title: 'Need help with boiler',
-          body: 'The boiler is leaking and needs inspection.',
-          dom_servis_service_type: 'Boiler repair',
-          dom_servis_address:      'Lenina 10',
-          dom_servis_client_name:  'Bob Smith',
-          dom_servis_client_phone: '+79001234567',
-          dom_servis_visit_day:    'mon',
-          dom_servis_visit_date:    '2026-03-23',
-          dom_servis_visit_time:    '10:00-12:00',
+          fingerprint:                  fingerprint_a,
+          request_source_token:         request_source_a.embed_token,
+          token:                        token,
+          name:                         'Bob Smith',
+          email:                        'discard@zammad.com',
+          title:                        'Need help with boiler',
+          body:                         'The boiler is leaking and needs inspection.',
+          dom_servis_service_type:      'Boiler repair',
+          dom_servis_address:           'Lenina 10',
+          dom_servis_client_name:       'Bob Smith',
+          dom_servis_client_phone:      '+79001234567',
+          dom_servis_visit_day:         'mon',
+          dom_servis_visit_date:        '2026-03-23',
+          dom_servis_visit_time:        '10:00-12:00',
           dom_servis_dispatch_priority: 'high',
-          dom_servis_description:   'Need replacement and inspection.',
-          dom_servis_comment:       'Call before arrival',
-          dom_servis_work_tags:     'boiler,urgent',
+          dom_servis_description:       'Need replacement and inspection.',
+          dom_servis_comment:           'Call before arrival',
+          dom_servis_work_tags:         'boiler,urgent',
         }
 
         post '/api/v1/form_submit', params: params_a, as: :json
@@ -495,10 +597,10 @@ RSpec.describe 'Form', type: :request do
         token_b = json_response['token']
 
         params_b = params_a.merge(
-          fingerprint: fingerprint_b,
-          request_source_token: request_source_b.embed_token,
-          token: token_b,
-          dom_servis_address: 'Karla Marksa 5',
+          fingerprint:             fingerprint_b,
+          request_source_token:    request_source_b.embed_token,
+          token:                   token_b,
+          dom_servis_address:      'Karla Marksa 5',
           dom_servis_service_type: 'Electrical repair',
         )
         post '/api/v1/form_submit', params: params_b, as: :json
@@ -518,8 +620,8 @@ RSpec.describe 'Form', type: :request do
         partner_origin = 'https://partner-a.example.com/page'
 
         post '/api/v1/form_config', params: {
-          fingerprint: fingerprint_a,
-          request_source_token: request_source_a.embed_token,
+          fingerprint:           fingerprint_a,
+          request_source_token:  request_source_a.embed_token,
           request_source_origin: partner_origin,
         }, as: :json
 
@@ -527,25 +629,25 @@ RSpec.describe 'Form', type: :request do
         expect(json_response.dig('request_source', 'partner_key')).to eq('partner-a-form')
 
         post '/api/v1/form_submit', params: {
-          fingerprint: fingerprint_a,
-          request_source_token: request_source_a.embed_token,
-          request_source_origin: partner_origin,
-          token: json_response['token'],
-          name: 'Bob Smith',
-          email: 'discard@zammad.com',
-          title: 'Need help with boiler',
-          body: 'The boiler is leaking and needs inspection.',
-          dom_servis_service_type: 'Boiler repair',
-          dom_servis_address: 'Lenina 10',
-          dom_servis_client_name: 'Bob Smith',
-          dom_servis_client_phone: '+79001234567',
-          dom_servis_visit_day: 'mon',
-          dom_servis_visit_date: '2026-03-23',
-          dom_servis_visit_time: '10:00-12:00',
+          fingerprint:                  fingerprint_a,
+          request_source_token:         request_source_a.embed_token,
+          request_source_origin:        partner_origin,
+          token:                        json_response['token'],
+          name:                         'Bob Smith',
+          email:                        'discard@zammad.com',
+          title:                        'Need help with boiler',
+          body:                         'The boiler is leaking and needs inspection.',
+          dom_servis_service_type:      'Boiler repair',
+          dom_servis_address:           'Lenina 10',
+          dom_servis_client_name:       'Bob Smith',
+          dom_servis_client_phone:      '+79001234567',
+          dom_servis_visit_day:         'mon',
+          dom_servis_visit_date:        '2026-03-23',
+          dom_servis_visit_time:        '10:00-12:00',
           dom_servis_dispatch_priority: 'high',
-          dom_servis_description: 'Need replacement and inspection.',
-          dom_servis_comment: 'Call before arrival',
-          dom_servis_work_tags: 'boiler,urgent',
+          dom_servis_description:       'Need replacement and inspection.',
+          dom_servis_comment:           'Call before arrival',
+          dom_servis_work_tags:         'boiler,urgent',
         }, as: :json
 
         expect(response).to have_http_status(:ok)
@@ -564,23 +666,23 @@ RSpec.describe 'Form', type: :request do
 
       it 'accepts the compact partner callback payload used by the iframe form' do
         post '/api/v1/form_submit', params: {
-          fingerprint: fingerprint_a,
-          request_source_token: request_source_a.embed_token,
-          request_source_origin: 'https://partner-a.example.com',
-          token: token,
-          name: 'Иван',
-          title: 'Заявка на обратный звонок',
-          body: 'Клиент оставил заявку на обратный звонок через сайт партнёра. Имя клиента: Иван. Телефон клиента: +79998884455. Нужно уточнить услугу, адрес, дату и время визита.',
-          dom_servis_client_name: 'Иван',
-          dom_servis_client_phone: '+79998884455',
-          dom_servis_service_type: 'Уточнить у клиента',
-          dom_servis_address: 'Уточнить у клиента',
-          dom_servis_visit_date: '2026-03-23',
-          dom_servis_visit_day: 'mon',
-          dom_servis_visit_time: 'Уточнить у клиента',
+          fingerprint:                  fingerprint_a,
+          request_source_token:         request_source_a.embed_token,
+          request_source_origin:        'https://partner-a.example.com',
+          token:                        token,
+          name:                         'Иван',
+          title:                        'Заявка на обратный звонок',
+          body:                         'Клиент оставил заявку на обратный звонок через сайт партнёра. Имя клиента: Иван. Телефон клиента: +79998884455. Нужно уточнить услугу, адрес, дату и время визита.',
+          dom_servis_client_name:       'Иван',
+          dom_servis_client_phone:      '+79998884455',
+          dom_servis_service_type:      'Уточнить у клиента',
+          dom_servis_address:           'Уточнить у клиента',
+          dom_servis_visit_date:        '2026-03-23',
+          dom_servis_visit_day:         'mon',
+          dom_servis_visit_time:        'Уточнить у клиента',
           dom_servis_dispatch_priority: 'medium',
-          dom_servis_description: 'Клиент оставил заявку на обратный звонок через сайт партнёра. Имя клиента: Иван. Телефон клиента: +79998884455. Нужно уточнить услугу, адрес, дату и время визита.',
-          dom_servis_comment: 'Детали услуги, адрес и время нужно уточнить у клиента.',
+          dom_servis_description:       'Клиент оставил заявку на обратный звонок через сайт партнёра. Имя клиента: Иван. Телефон клиента: +79998884455. Нужно уточнить услугу, адрес, дату и время визита.',
+          dom_servis_comment:           'Детали услуги, адрес и время нужно уточнить у клиента.',
         }, as: :json
 
         expect(response).to have_http_status(:ok)

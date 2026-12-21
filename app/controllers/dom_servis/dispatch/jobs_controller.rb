@@ -1,8 +1,37 @@
 # Copyright (C) 2012-2026 Zammad Foundation, https://zammad-foundation.org/
 
 class DomServis::Dispatch::JobsController < DomServis::Dispatch::BaseController
+  # New jobs always start unassigned in the pool: the master is set through
+  # take/assign and the lifecycle timestamps are maintained by the model.
+  CREATE_FORBIDDEN_PARAMS = %i[assignee_id published_at taken_at completed_at closed_at cancelled_at].freeze
+
+  # Business fields of a job. Every saved change of one of them ends up in the
+  # job's event history with its old and new value. assignee_id is here for
+  # the master a move back to the pool drops.
+  AUDITED_FIELDS = %w[
+    organization_id status assignee_id priority visit_day visit_date visit_time service_type
+    client_name client_phone address description comment source work_tags
+  ].freeze
+
+  # Fields whose change has its own event type (see collect_tracked_changes).
+  # Changes of the other audited fields are listed in one 'updated' event.
+  FIELD_EVENT_TYPES = {
+    'status'          => 'status_changed',
+    'priority'        => 'priority_changed',
+    'visit_day'       => 'moved_weekday',
+    'comment'         => 'comment_added',
+    'description'     => 'description_updated',
+    'organization_id' => 'organization_changed',
+    'work_tags'       => 'tags_changed',
+  }.freeze
+
+  # visit_date (YYYY-MM-DD) narrows the list to one day, e.g. for the
+  # dispatcher calendar, which must not depend on the board's newest page.
   def index
-    model_index_render(dispatch_job_scope.ordered_recent, params)
+    scope = dispatch_job_scope.ordered_recent
+    scope = scope.where(visit_date: params[:visit_date].to_s) if params[:visit_date].present?
+
+    model_index_render(scope, params)
   end
 
   def show
@@ -10,19 +39,27 @@ class DomServis::Dispatch::JobsController < DomServis::Dispatch::BaseController
   end
 
   def create
-    ensure_dispatch_tags_exist!(job_create_params[:work_tags])
+    ensure_create_params_allowed!
+    attributes = job_create_params
+    ensure_dispatch_tags_exist!(attributes[:work_tags])
 
-    job = DomServis::DispatchJob.new(job_create_params)
+    job = DomServis::DispatchJob.new(attributes)
     authorize job, :create?
     ensure_action_allowed!('create_job')
-    ensure_action_allowed!('publish_to_pool') if job.status == 'pool'
+    ensure_action_allowed!('publish_to_pool')
+
+    partner = DomServis::Dispatch::BoardPartner.for(current_user)
+    if partner
+      job.assign_attributes(organization: partner.organization, request_source: partner.source, source: 'manual')
+    end
+
     ActiveRecord::Base.transaction do
       job.created_by = current_user
       job.updated_by = current_user
       job.save!
 
       create_event!(job, 'created', source: job.source)
-      create_event!(job, 'published') if job.status == 'pool'
+      create_event!(job, 'published')
       sync_backing_ticket!(job, strict: true, ensure_created: true)
     end
 
@@ -34,17 +71,9 @@ class DomServis::Dispatch::JobsController < DomServis::Dispatch::BaseController
     authorize job, :update?
     ensure_action_allowed!('edit_all_fields')
     ensure_fields_editable!(job_update_params.keys)
-    ensure_update_actions_allowed!(job, job_update_params)
     ensure_dispatch_tags_exist!(job_update_params[:work_tags]) if job_update_params.key?(:work_tags)
 
-    tracked_changes = collect_tracked_changes(job, job_update_params)
-    job.update!(job_update_params.merge(updated_by_id: current_user.id))
-
-    tracked_changes.each do |event_type, meta|
-      create_event!(job, event_type, meta)
-    end
-
-    create_event!(job, 'updated') if tracked_changes.blank?
+    tracked_changes = job.with_lock { apply_update!(job, job_update_params) }
     sync_backing_ticket!(job, changes: tracked_changes)
 
     model_item_render(job)
@@ -56,25 +85,26 @@ class DomServis::Dispatch::JobsController < DomServis::Dispatch::BaseController
     ensure_action_allowed!('change_assignee')
 
     assignee_id = normalized_assignee_id(params.require(:assignee_id))
-    raise Exceptions::UnprocessableEntity, 'Invalid assignee.' if assignee_id.blank?
+    raise Exceptions::UnprocessableEntity, __('Invalid assignee.') if assignee_id.blank?
 
     assignee = User.find_by(id: assignee_id)
-    raise Exceptions::UnprocessableEntity, 'Invalid assignee.' if assignee.blank?
-    raise Exceptions::UnprocessableEntity, 'Assignee must be an active user.' if assignee.active == false
-    raise Exceptions::Forbidden, 'Assignee must be a Dom-Servis master.' if !assignee.permissions?('dom_servis.master')
-    raise Exceptions::UnprocessableEntity, 'Cannot assign a finished dispatch job.' if job.status.in?(%w[done cancelled transferred_to_partner])
+    raise Exceptions::UnprocessableEntity, __('Invalid assignee.') if assignee.blank?
+    raise Exceptions::UnprocessableEntity, __('Assignee must be an active user.') if assignee.active == false
+    raise Exceptions::Forbidden, __('Assignee must be a Dom-Servis master.') if !assignee.permissions?('dom_servis.master')
 
-    previous_assignee_id = job.assignee_id
+    previous_assignee_id = nil
 
     job.with_lock do
+      raise Exceptions::UnprocessableEntity, __('Cannot assign a finished dispatch job.') if !DomServis::DispatchWorkflow.assignable?(job.status)
+
+      previous_assignee_id = job.assignee_id
       job.update!(
         assignee_id:   assignee.id,
         status:        job.status == 'pool' ? 'taken' : job.status,
-        taken_at:      job.taken_at || Time.zone.now,
         updated_by_id: current_user.id,
       )
 
-      create_event!(job, 'assigned', from: previous_assignee_id, to: assignee.id)
+      create_event!(job, 'assigned', { from: previous_assignee_id, to: assignee.id }.merge(saved_status_change(job)))
     end
 
     sync_backing_ticket!(job, changes: { 'assigned' => { from: previous_assignee_id, to: assignee.id } })
@@ -86,7 +116,13 @@ class DomServis::Dispatch::JobsController < DomServis::Dispatch::BaseController
     job = dispatch_job_scope.find(params[:id])
     authorize job, :destroy?
     ensure_action_allowed!('delete_job')
-    job.destroy!
+
+    # The history outlives the job: the last event says who deleted it and
+    # what it was, and all events stay detached with the job code.
+    job.transaction do
+      create_event!(job, 'deleted', deleted_job_snapshot(job))
+      job.destroy!
+    end
 
     model_destroy_render_item
   end
@@ -97,6 +133,7 @@ class DomServis::Dispatch::JobsController < DomServis::Dispatch::BaseController
     ensure_action_allowed!('take_job')
 
     conflict = nil
+    taken    = false
 
     job.with_lock do
       if job.assignee_id.present? && job.assignee_id != current_user.id
@@ -104,13 +141,17 @@ class DomServis::Dispatch::JobsController < DomServis::Dispatch::BaseController
         next
       end
 
+      # Taking a job that is already yours is a no-op.
+      next if job.assignee_id == current_user.id && job.status != 'pool'
+      raise Exceptions::UnprocessableEntity, __('Only pool jobs can be taken.') if job.status != 'pool'
+
       job.update!(
-        assignee_id: current_user.id,
-        status:      job.status == 'pool' ? 'taken' : job.status,
-        taken_at:    job.taken_at || Time.zone.now,
+        assignee_id:   current_user.id,
+        status:        'taken',
         updated_by_id: current_user.id,
       )
       create_event!(job, 'taken')
+      taken = true
     end
 
     if conflict
@@ -118,7 +159,7 @@ class DomServis::Dispatch::JobsController < DomServis::Dispatch::BaseController
       return
     end
 
-    sync_backing_ticket!(job, changes: { 'taken' => { to: current_user.id } })
+    sync_backing_ticket!(job, changes: { 'taken' => { to: current_user.id } }) if taken
 
     model_item_render(job)
   end
@@ -129,13 +170,11 @@ class DomServis::Dispatch::JobsController < DomServis::Dispatch::BaseController
     ensure_action_allowed!('release_to_pool')
 
     job.with_lock do
-      job.update!(
-        assignee_id: nil,
-        status:      'pool',
-        taken_at:    nil,
-        updated_by_id: current_user.id,
-      )
-      create_event!(job, 'released')
+      raise Exceptions::UnprocessableEntity, "A dispatch job in '#{job.status}' cannot be released to the pool." if !DomServis::DispatchWorkflow.releasable?(job.status)
+
+      previous_assignee_id = job.assignee_id
+      job.update!(DomServis::DispatchWorkflow.transition_attributes('pool').merge(updated_by_id: current_user.id))
+      create_event!(job, 'released', { from: previous_assignee_id }.merge(saved_status_change(job)))
     end
 
     sync_backing_ticket!(job, changes: { 'released' => {} })
@@ -147,22 +186,22 @@ class DomServis::Dispatch::JobsController < DomServis::Dispatch::BaseController
     job = dispatch_job_scope.find(params[:id])
     authorize job, :update_status?
 
-    status = params.require(:status).to_s
-    raise Exceptions::UnprocessableEntity, 'Invalid dispatch job status.' if !DomServis::DispatchJob::STATUSES.include?(status)
-    ensure_status_allowed!(status)
-    ensure_action_allowed!('cancel_job') if status == 'cancelled'
-    ensure_action_allowed!('set_status_in_progress') if status == 'in_progress'
-    ensure_action_allowed!('set_status_done') if status == 'done'
-    ensure_action_allowed!('transfer_to_partner') if status == 'transferred_to_partner'
-    ensure_action_allowed!('reopen_job') if %w[pool taken].include?(status) && job.status.in?(%w[done cancelled])
+    status          = params.require(:status).to_s
+    previous_status = nil
+    changed         = false
 
     job.with_lock do
       previous_status = job.status
-      job.update!(status: status, updated_by_id: current_user.id)
+      updates         = status_transition_updates!(job, status)
+      next if updates.blank?
+
+      job.update!(updates.merge(updated_by_id: current_user.id))
       create_event!(job, 'status_changed', from: previous_status, to: status)
+      create_untracked_changes_event!(job, %w[status_changed])
+      changed = true
     end
 
-    sync_backing_ticket!(job, changes: { 'status_changed' => { from: job.status_before_last_save, to: status } })
+    sync_backing_ticket!(job, changes: { 'status_changed' => { from: previous_status, to: status } }) if changed
 
     model_item_render(job)
   end
@@ -174,7 +213,7 @@ class DomServis::Dispatch::JobsController < DomServis::Dispatch::BaseController
     ensure_field_editable!('visit_day')
 
     visit_day = params.require(:visit_day).to_s
-    raise Exceptions::UnprocessableEntity, 'Invalid dispatch visit day.' if !DomServis::DispatchJob::VISIT_DAYS.include?(visit_day)
+    raise Exceptions::UnprocessableEntity, __('Invalid dispatch visit day.') if DomServis::DispatchJob::VISIT_DAYS.exclude?(visit_day)
 
     updates = {
       visit_day:,
@@ -184,6 +223,7 @@ class DomServis::Dispatch::JobsController < DomServis::Dispatch::BaseController
     job.with_lock do
       job.update!(updates.merge(updated_by_id: current_user.id))
       create_event!(job, 'moved_weekday', from: job.visit_day_before_last_save, to: job.visit_day)
+      create_untracked_changes_event!(job, %w[moved_weekday])
     end
 
     sync_backing_ticket!(job, changes: { 'moved_weekday' => { from: job.visit_day_before_last_save, to: job.visit_day } })
@@ -198,7 +238,7 @@ class DomServis::Dispatch::JobsController < DomServis::Dispatch::BaseController
     ensure_field_editable!('priority')
 
     priority = params.require(:priority).to_s
-    raise Exceptions::UnprocessableEntity, 'Invalid dispatch job priority.' if !DomServis::DispatchJob::PRIORITIES.include?(priority)
+    raise Exceptions::UnprocessableEntity, __('Invalid dispatch job priority.') if DomServis::DispatchJob::PRIORITIES.exclude?(priority)
 
     job.with_lock do
       job.update!(priority:, updated_by_id: current_user.id)
@@ -210,35 +250,140 @@ class DomServis::Dispatch::JobsController < DomServis::Dispatch::BaseController
     model_item_render(job)
   end
 
+  # Reads a client message pasted into the new job form and returns a draft of
+  # the form with checks (see DomServis::Intake::TextDraft). Nothing is saved:
+  # the dispatcher creates the job after checking the draft.
   def parse_input
-    input = params.require(:input).to_s.strip
-    raise Exceptions::UnprocessableEntity, 'No input submitted.' if input.blank?
+    input = params[:input].to_s.strip
+    raise Exceptions::UnprocessableEntity, __('No input submitted.') if input.blank?
+    raise Exceptions::UnprocessableEntity, "Текст слишком длинный: больше #{DomServis::Intake::TextDraft::MAX_LENGTH} символов." if input.length > DomServis::Intake::TextDraft::MAX_LENGTH
+
     ensure_action_allowed!('create_job')
 
-    render json: {
-      draft: {
-        service_type: infer_service_type(input),
-        address:      'Address to be confirmed',
-        description:  input,
-        priority:     infer_priority(input),
-        status:       'pool',
-        source:       'ai',
-      }
-    }, status: :ok
+    render json: DomServis::Intake::TextDraft.new(text: input).call, status: :ok
+  end
+
+  # Syncs the backing ticket again after a failure was recorded on the job.
+  def resync_ticket
+    job = dispatch_job_scope.find(params[:id])
+    authorize job, :resync_ticket?
+
+    sync_backing_ticket!(job)
+    raise Exceptions::UnprocessableEntity, "Тикет не обновлён: #{job.ticket_sync_error}" if job.ticket_sync_failed_at.present?
+
+    model_item_render(job)
+  end
+
+  # The master report of a job (see DomServis::DispatchReport) with what the
+  # current user may see and do with it.
+  def report
+    job = dispatch_job_scope.find(params[:id])
+    authorize job, :show?
+
+    render json: report_response(job), status: :ok
+  end
+
+  # Saves the master report. With finish the job moves to done in the same
+  # step, through in_progress when it was only taken.
+  def save_report
+    job = dispatch_job_scope.find(params[:id])
+    authorize job, :save_report?
+    ensure_report_editable!(job)
+
+    finish = ActiveModel::Type::Boolean.new.cast(params[:finish]) || false
+    status_changes = {}
+
+    job.with_lock do
+      require_complete = finish || %w[done closed].include?(job.status)
+      report = DomServis::Dispatch::ReportSaver.new(job:, user: current_user, params: report_params).save!(require_complete:)
+      create_event!(job, 'report_saved', total: report.total.to_f, items: report.live_items.size, complete: report.complete?)
+      status_changes = finish_job!(job) if finish
+    end
+
+    job.reload
+    changes = status_changes
+    changes = changes.merge('report_saved' => { 'text' => job.report.ticket_note }) if job.report.complete?
+    sync_backing_ticket!(job, changes:)
+
+    render json: report_response(job), status: :ok
   end
 
   private
 
   def job_create_params
-    permitted_job_params.merge(
-      status:       permitted_job_params[:status].presence || 'pool',
-      source:       permitted_job_params[:source].presence || 'manual',
-      published_at: permitted_job_params[:published_at].presence || Time.zone.now,
+    permitted_job_params.except(*CREATE_FORBIDDEN_PARAMS).merge(
+      status: 'pool',
+      source: permitted_job_params[:source].presence || 'manual',
     )
+  end
+
+  def ensure_create_params_allowed!
+    raise Exceptions::UnprocessableEntity, __('New dispatch jobs always start in the pool.') if params[:status].present? && params[:status].to_s != 'pool'
+
+    forbidden = CREATE_FORBIDDEN_PARAMS.select { |key| params[key].present? }
+    return if forbidden.blank?
+
+    raise Exceptions::UnprocessableEntity, "Dispatch job create does not accept #{forbidden.join(', ')}. Assign a master through the assign action."
+  end
+
+  # Single entry point for status changes requested through /status and the
+  # generic update: checks the transition against DispatchWorkflow and the
+  # role policy, and returns the attributes to write ({} when nothing changes).
+  def status_transition_updates!(job, status)
+    status = status.to_s
+    raise Exceptions::UnprocessableEntity, __('Invalid dispatch job status.') if !DomServis::DispatchWorkflow.status?(status)
+    return {} if status == job.status
+    raise Exceptions::UnprocessableEntity, "Dispatch job cannot move from '#{job.status}' to '#{status}'." if !DomServis::DispatchWorkflow.transition_allowed?(job.status, status)
+
+    action_key = DomServis::DispatchWorkflow.action_for(job.status, status)
+    raise Exceptions::UnprocessableEntity, "Use the take or assign action to move a dispatch job to '#{status}'." if action_key.blank?
+
+    ensure_status_allowed!(status)
+    ensure_action_allowed!(action_key)
+    ensure_report_complete!(job) if status == 'done'
+
+    DomServis::DispatchWorkflow.transition_attributes(status)
   end
 
   def job_update_params
     permitted_job_params
+  end
+
+  def apply_update!(job, updates)
+    ensure_update_actions_allowed!(job, updates)
+    status_updates  = updates.key?(:status) ? status_transition_updates!(job, updates[:status]) : {}
+    tracked_changes = collect_tracked_changes(job, updates)
+
+    job.update!(updates.merge(status_updates).merge(updated_by_id: current_user.id))
+
+    tracked_changes.each do |event_type, meta|
+      create_event!(job, event_type, meta)
+    end
+
+    create_untracked_changes_event!(job, tracked_changes.keys)
+
+    tracked_changes
+  end
+
+  # Records the saved changes that none of the given specific events covers
+  # (address, client, service, visit date and time, source, ...) as one
+  # 'updated' event with the old and new value of each field. Nothing is
+  # recorded when nothing changed.
+  def create_untracked_changes_event!(job, tracked_event_types)
+    changes = job.saved_changes.slice(*AUDITED_FIELDS).each_with_object({}) do |(field, (from, to)), memo|
+      next if tracked_event_types.include?(FIELD_EVENT_TYPES[field])
+
+      memo[field] = { from:, to: }
+    end
+    return if changes.blank?
+
+    create_event!(job, 'updated', changes:)
+  end
+
+  def saved_status_change(job)
+    return {} if !job.saved_change_to_status?
+
+    { status: { from: job.status_before_last_save, to: job.status } }
   end
 
   def permitted_job_params
@@ -280,11 +425,11 @@ class DomServis::Dispatch::JobsController < DomServis::Dispatch::BaseController
       end
 
       if updates[:comment].present? && updates[:comment] != job.comment
-        changes['comment_added'] = { comment: updates[:comment] }
+        changes['comment_added'] = { comment: updates[:comment], from: job.comment }
       end
 
       if updates.key?(:description) && updates[:description].to_s != job.description.to_s
-        changes['description_updated'] = { description: updates[:description] }
+        changes['description_updated'] = { description: updates[:description], from: job.description }
       end
 
       if updates.key?(:organization_id) && normalized_assignee_id(updates[:organization_id]) != normalized_assignee_id(job.organization_id)
@@ -292,7 +437,7 @@ class DomServis::Dispatch::JobsController < DomServis::Dispatch::BaseController
       end
 
       if updates.key?(:work_tags) && normalized_tag_names(updates[:work_tags]) != normalized_tag_names(job.work_tags)
-        changes['tags_changed'] = { to: updates[:work_tags] }
+        changes['tags_changed'] = { from: job.work_tags, to: updates[:work_tags] }
       end
 
     end
@@ -307,6 +452,20 @@ class DomServis::Dispatch::JobsController < DomServis::Dispatch::BaseController
     )
   end
 
+  def deleted_job_snapshot(job)
+    {
+      job_code:      job.job_code,
+      ticket_number: job.ticket&.number,
+      status:        job.status,
+      service_type:  job.service_type,
+      address:       job.address,
+      client_name:   job.client_name,
+      assignee_name: job.assignee&.fullname,
+      visit_date:    job.visit_date,
+      visit_time:    job.visit_time,
+    }
+  end
+
   def ensure_dispatch_tags_exist!(tag_names)
     missing_tags = DomServis::DispatchTagCatalog.missing_names(tag_names)
     return if missing_tags.blank?
@@ -316,22 +475,6 @@ class DomServis::Dispatch::JobsController < DomServis::Dispatch::BaseController
 
   def normalized_tag_names(tag_names)
     DomServis::DispatchTagCatalog.normalize_names(tag_names).sort
-  end
-
-  def infer_priority(input)
-    lowered = input.downcase
-    return 'critical' if lowered.match?(/авар|сроч|горит|замерз|затоп|ошибк/i)
-
-    'medium'
-  end
-
-  def infer_service_type(input)
-    lowered = input.downcase
-    return 'Plumbing' if lowered.match?(/кран|смесител|вода|сантех/i)
-    return 'Boiler' if lowered.match?(/кот[её]л|отоплен|газ/i)
-    return 'Electrical' if lowered.match?(/розет|свет|элект|люстр/i)
-
-    'General Service'
   end
 
   def master_access?
@@ -370,24 +513,12 @@ class DomServis::Dispatch::JobsController < DomServis::Dispatch::BaseController
     updates = updates.to_h.deep_symbolize_keys
     return if updates.blank?
 
-    if updates[:status].present? && updates[:status] != job.status
-      status = updates[:status].to_s
-
-      raise Exceptions::UnprocessableEntity, 'Invalid dispatch job status.' if !DomServis::DispatchJob::STATUSES.include?(status)
-
-      ensure_status_allowed!(status)
-      ensure_action_allowed!('cancel_job') if status == 'cancelled'
-      ensure_action_allowed!('set_status_in_progress') if status == 'in_progress'
-      ensure_action_allowed!('set_status_done') if status == 'done'
-      ensure_action_allowed!('reopen_job') if %w[pool taken].include?(status) && job.status.in?(%w[done cancelled])
-    end
-
     if updates[:priority].present? && updates[:priority] != job.priority
       ensure_action_allowed!('change_priority')
     end
 
     if updates.key?(:assignee_id) && normalized_assignee_id(updates[:assignee_id]) != normalized_assignee_id(job.assignee_id)
-      raise Exceptions::Forbidden, 'Dispatch assignee can only be changed through the assign action.'
+      raise Exceptions::Forbidden, __('Dispatch assignee can only be changed through the assign action.')
     end
 
     if updates.key?(:comment) && updates[:comment].to_s != job.comment.to_s
@@ -400,7 +531,8 @@ class DomServis::Dispatch::JobsController < DomServis::Dispatch::BaseController
   def ensure_schedule_update_allowed!(job, updates)
     visit_day_changed  = updates.key?(:visit_day) && updates[:visit_day].to_s != job.visit_day.to_s
     visit_date_changed = updates.key?(:visit_date) && updates[:visit_date].to_s != job.visit_date.to_s
-    return if !visit_day_changed && !visit_date_changed
+    visit_time_changed = updates.key?(:visit_time) && updates[:visit_time].to_s != job.visit_time.to_s
+    return if !visit_day_changed && !visit_date_changed && !visit_time_changed
 
     old_date = parse_dispatch_date(job.visit_date)
     new_date = parse_dispatch_date(updates[:visit_date].presence || job.visit_date)
@@ -431,6 +563,99 @@ class DomServis::Dispatch::JobsController < DomServis::Dispatch::BaseController
     date.beginning_of_week(:monday)
   end
 
+  # A job is done only with a complete master report (decision 2026-10-24).
+  def ensure_report_complete!(job)
+    report = DomServis::DispatchReport.find_by(dispatch_job_id: job.id)
+    return if report&.complete?
+
+    missing = report ? report.missing : ['заполните отчёт: работы и запчасти с ценами, оплату, что сделано, рекомендации, фото или акт']
+    raise Exceptions::UnprocessableEntity, "Заявку нельзя завершить без отчёта мастера: #{missing.join('; ')}."
+  end
+
+  def report_params
+    params.permit(
+      :work_summary, :recommendations, :payment_method, :amount_paid,
+      items: %i[price_item_id kind name quantity unit price bought_by_master]
+    ).to_h.with_indifferent_access
+  end
+
+  def ensure_report_editable!(job)
+    raise Exceptions::UnprocessableEntity, 'Отчёт пишется по заявке, у которой есть мастер.' if job.status == 'pool'
+    return if report_editable?(job)
+
+    raise Exceptions::Forbidden, 'Отчёт закрытой заявки меняет только администратор.'
+  end
+
+  def report_editable?(job)
+    return false if job.status == 'pool'
+    return current_user.permissions?('dom_servis.admin') if %w[taken in_progress done].exclude?(job.status)
+
+    dispatcher_access? || job.assignee_id == current_user.id
+  end
+
+  def report_finishable?(job)
+    return false if %w[taken in_progress].exclude?(job.status)
+    return false if !dispatcher_access? && job.assignee_id != current_user.id
+
+    DomServis::DispatchPolicy.action_allowed?(current_user, 'set_status_done') && DomServis::DispatchPolicy.status_allowed?(current_user, 'done')
+  end
+
+  # Moves the job to done after its report was saved, through in_progress
+  # when it was only taken. Returns the status change for the ticket note.
+  def finish_job!(job)
+    from = job.status
+    (job.status == 'taken' ? %w[in_progress done] : %w[done]).each { |status| change_status!(job, status) }
+    return {} if from == job.status
+
+    { 'status_changed' => { from:, to: job.status } }
+  end
+
+  def change_status!(job, status)
+    updates = status_transition_updates!(job, status)
+    return if updates.blank?
+
+    previous = job.status
+    job.update!(updates.merge(updated_by_id: current_user.id))
+    create_event!(job, 'status_changed', from: previous, to: status)
+    create_untracked_changes_event!(job, %w[status_changed])
+  end
+
+  # Admins see every sum, the master of the job his own share, dispatchers
+  # the sums of the client.
+  def report_view(job)
+    return :admin if current_user.permissions?('dom_servis.admin')
+    return :master if job.assignee_id == current_user.id
+
+    :base
+  end
+
+  def report_response(job)
+    view = report_view(job)
+
+    {
+      report:          job.report&.payload(view:),
+      status:          job.status,
+      can_edit:        report_editable?(job),
+      can_finish:      report_finishable?(job),
+      evidence:        DomServis::DispatchReport.evidence_for?(job),
+      rates:           report_rates(job, view),
+      payment_methods: DomServis::DispatchReport::PAYMENT_METHODS.map { |id, label| { id:, label: } },
+    }
+  end
+
+  def report_rates(job, view)
+    case view
+    when :admin
+      { master_percent: DomServis::MasterRate.percent_for(job.assignee_id).to_f }.merge(
+        DomServis::PartnerRate.terms_for(job.organization_id).then { |terms| { partner_percent: terms[:percent].to_f, partner_base: terms[:base] } }
+      )
+    when :master
+      { master_percent: DomServis::MasterRate.percent_for(current_user.id).to_f }
+    else
+      {}
+    end
+  end
+
   def sync_backing_ticket!(job, changes: {}, strict: false, ensure_created: false)
     service_class =
       if ensure_created
@@ -442,8 +667,14 @@ class DomServis::Dispatch::JobsController < DomServis::Dispatch::BaseController
     service_class
       .new(dispatch_job: job, operator: current_user, changes: changes)
       .execute
+    job.clear_ticket_sync_failure!
   rescue => e
     Rails.logger.error("[dom_servis.backing_ticket] sync failed for job=#{job.id}: #{e.class}: #{e.message}")
     raise if strict
+
+    # The job keeps its change; the failure is shown on the board and
+    # retried once automatically.
+    job.record_ticket_sync_failure!(e)
+    DomServis::BackingTicketResyncJob.set(wait: DomServis::BackingTicketResyncJob::RETRY_DELAY).perform_later(job.id)
   end
 end

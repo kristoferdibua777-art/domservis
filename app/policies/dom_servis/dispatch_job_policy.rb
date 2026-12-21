@@ -43,6 +43,10 @@ class DomServis::DispatchJobPolicy < ApplicationPolicy
     dispatcher_access?
   end
 
+  def resync_ticket?
+    dispatcher_access?
+  end
+
   def take?
     return true if dispatcher_access?
 
@@ -56,6 +60,12 @@ class DomServis::DispatchJobPolicy < ApplicationPolicy
   end
 
   def update_status?
+    return true if dispatcher_access?
+
+    master_access? && record.assignee_id == user.id
+  end
+
+  def save_report?
     return true if dispatcher_access?
 
     master_access? && record.assignee_id == user.id

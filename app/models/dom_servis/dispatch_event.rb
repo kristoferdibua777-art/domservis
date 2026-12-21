@@ -20,12 +20,16 @@ class DomServis::DispatchEvent < ApplicationModel
     attachment_added
     attachment_removed
     ai_parsed
+    report_saved
     updated
+    deleted
   ].freeze
 
+  # Empty once the job is deleted: the event then keeps the job code.
   belongs_to :dispatch_job,
              class_name: 'DomServis::DispatchJob',
-             inverse_of: :events
+             inverse_of: :events,
+             optional:   true
   belongs_to :actor_user, class_name: 'User', optional: true
 
   validates :event_type, inclusion: { in: EVENT_TYPES }

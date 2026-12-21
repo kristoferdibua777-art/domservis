@@ -24,29 +24,32 @@ class DomServis::Notifications::WebPushSender
     ensure_configured!
 
     WebPush.payload_send(
-      message:    serialized_payload,
-      endpoint:   subscription.endpoint,
-      p256dh:     subscription.p256dh_key,
-      auth:       subscription.auth_key,
-      vapid:      vapid_credentials,
-      ttl:        DEFAULT_TTL,
-      urgency:    'normal',
-      ssl_timeout: 5,
+      message:      serialized_payload,
+      endpoint:     subscription.endpoint,
+      p256dh:       subscription.p256dh_key,
+      auth:         subscription.auth_key,
+      vapid:        vapid_credentials,
+      ttl:          DEFAULT_TTL,
+      # Dispatch pushes are time-sensitive (a master should take a job
+      # now). With 'normal' urgency FCM may hold the message while an
+      # Android phone is in Doze, so it only shows up when the screen
+      # is turned on. 'high' asks FCM to deliver immediately.
+      # https://firebase.google.com/docs/cloud-messaging/customize-messages/setting-message-priority
+      urgency:      'high',
+      ssl_timeout:  5,
       open_timeout: 5,
       read_timeout: 5,
     )
 
     :delivered
-  rescue WebPush::ExpiredSubscription,
-         WebPush::InvalidSubscription,
-         WebPush::SubscriptionNotFoundError => e
+  rescue WebPush::ExpiredSubscription, WebPush::InvalidSubscription => e
     # Push service confirmed the subscription is gone. Deactivate it
     # so subsequent dispatches skip it without an HTTP round-trip.
     subscription.update!(active: false)
     Rails.logger.info("[dom_servis.web_push] deactivated stale subscription id=#{subscription.id}: #{e.class}")
     :expired
   rescue WebPush::ResponseError => e
-    if e.response.is_a?(Net::HTTPResponse) && e.response.code.to_i.in?(404, 410)
+    if e.response.is_a?(Net::HTTPResponse) && e.response.code.to_i.in?([404, 410])
       subscription.update!(active: false)
       Rails.logger.info("[dom_servis.web_push] deactivated gone subscription id=#{subscription.id}: HTTP #{e.response.code}")
       return :expired
@@ -79,6 +82,6 @@ class DomServis::Notifications::WebPushSender
     return if Setting.get('dom_servis_webpush_vapid_public_key').present? &&
               Setting.get('dom_servis_webpush_vapid_private_key').present?
 
-    raise ConfigurationError, 'Dom-Servis Web Push VAPID keys are not configured. Run `rake dom_servis:webpush:generate_keys`.'
+    raise ConfigurationError, __('Dom-Servis Web Push VAPID keys are not configured. Run `rake dom_servis:webpush:generate_keys`.')
   end
 end

@@ -331,7 +331,9 @@
 .dom-servis-dispatch-board__mobile-workspace-filters .btn.is-active {
   background: linear-gradient(135deg, rgba(77, 107, 231, 0.38), rgba(53, 78, 190, 0.5));
   border-color: rgba(100, 127, 255, 0.72);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 16px 24px rgba(18, 24, 40, 0.28);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 16px 24px rgba(18, 24, 40, 0.28);
   color: #fff;
 }
 
@@ -548,7 +550,7 @@
 .dom-servis-dispatch-board__day-filters .btn strong {
   background: rgba(255, 255, 255, 0.06);
   border-radius: 999px;
-  color: #ffffff;
+  color: #fff;
   font-size: 11px;
   min-width: 24px;
   padding: 2px 7px;
@@ -566,6 +568,201 @@
   display: grid;
   gap: 14px;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+}
+
+.dom-servis-dispatch-board__view-toggle {
+  display: inline-flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.dom-servis-dispatch-board__view-toggle .btn,
+.dom-servis-dispatch-calendar__toolbar .btn {
+  background: rgba(40, 44, 55, 0.86);
+  border: 1px solid rgba(77, 84, 102, 0.7);
+  border-radius: 12px;
+  color: #c8cfdb;
+  padding: 6px 12px;
+}
+
+.dom-servis-dispatch-board__view-toggle .btn.is-active,
+.dom-servis-dispatch-calendar__toolbar .btn.is-active {
+  background: linear-gradient(135deg, #657cff, #7c5cff);
+  border-color: transparent;
+  color: #fff;
+}
+
+.dom-servis-dispatch-calendar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dom-servis-dispatch-calendar__toolbar {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dom-servis-dispatch-calendar__date {
+  color: #eef2f9;
+  font-size: 16px;
+  margin-left: 6px;
+}
+
+.dom-servis-dispatch-calendar__summary {
+  color: #99a6ba;
+  font-size: 13px;
+}
+
+.dom-servis-dispatch-calendar__warning {
+  background: rgba(215, 95, 124, 0.16);
+  border: 1px solid rgba(215, 95, 124, 0.6);
+  border-radius: 999px;
+  color: #ffb3c4;
+  font-size: 12px;
+  padding: 3px 10px;
+}
+
+.dom-servis-dispatch-calendar__grid {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+}
+
+.dom-servis-dispatch-calendar__column {
+  flex: 1 0 180px;
+  min-width: 180px;
+}
+
+.dom-servis-dispatch-calendar__column--hours {
+  flex: 0 0 48px;
+  min-width: 48px;
+}
+
+.dom-servis-dispatch-calendar__head {
+  color: #eef2f9;
+  font-size: 13px;
+  font-weight: 700;
+  height: 28px;
+  line-height: 28px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 56 px per visible hour: the board sets the height for the calendar hours
+   in the dispatch policy settings; 672 px are the default 12 hours. */
+.dom-servis-dispatch-calendar__body {
+  background: rgba(19, 23, 31, 0.42);
+  border: 1px solid rgba(76, 84, 103, 0.3);
+  border-radius: 12px;
+  height: 672px;
+  position: relative;
+}
+
+.dom-servis-dispatch-calendar__column--hours .dom-servis-dispatch-calendar__body {
+  background: transparent;
+  border-color: transparent;
+}
+
+.dom-servis-dispatch-calendar__hour {
+  color: #99a6ba;
+  font-size: 11px;
+  position: absolute;
+  right: 6px;
+  transform: translateY(-50%);
+}
+
+.dom-servis-dispatch-calendar__line {
+  border-top: 1px solid rgba(76, 84, 103, 0.25);
+  left: 0;
+  position: absolute;
+  right: 0;
+}
+
+.dom-servis-dispatch-calendar__now {
+  border-top: 2px solid #ff6b6b;
+  left: 0;
+  position: absolute;
+  right: 0;
+  z-index: 2;
+}
+
+.dom-servis-dispatch-calendar__entry {
+  background: rgba(59, 214, 145, 0.18);
+  border: 1px solid rgba(59, 214, 145, 0.7);
+  border-radius: 8px;
+  color: #eef2f9;
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+  gap: 2px;
+  overflow: hidden;
+  padding: 4px 6px;
+  position: absolute;
+  text-align: left;
+  z-index: 1;
+}
+
+.dom-servis-dispatch-calendar__entry--taken,
+.dom-servis-dispatch-calendar__entry--in_progress {
+  background: rgba(244, 187, 73, 0.18);
+  border-color: rgba(244, 187, 73, 0.78);
+}
+
+.dom-servis-dispatch-calendar__entry--done,
+.dom-servis-dispatch-calendar__entry--closed {
+  background: rgba(72, 144, 255, 0.16);
+  border-color: rgba(72, 144, 255, 0.7);
+}
+
+.dom-servis-dispatch-calendar__entry.is-conflict,
+.dom-servis-dispatch-calendar__extra-item.is-conflict {
+  box-shadow: 0 0 0 2px rgba(215, 95, 124, 0.9);
+}
+
+.dom-servis-dispatch-calendar__entry-time {
+  color: #aab4c8;
+  font-size: 11px;
+}
+
+.dom-servis-dispatch-calendar__entry-title {
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dom-servis-dispatch-calendar__entry-flag {
+  color: #ffb3c4;
+  font-size: 11px;
+}
+
+.dom-servis-dispatch-calendar__extra {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.dom-servis-dispatch-calendar__extra-label {
+  color: #99a6ba;
+  font-size: 11px;
+}
+
+.dom-servis-dispatch-calendar__extra-item {
+  background: rgba(40, 44, 55, 0.86);
+  border: 1px solid rgba(77, 84, 102, 0.7);
+  border-radius: 8px;
+  color: #c8cfdb;
+  display: flex;
+  font-size: 12px;
+  gap: 6px;
+  padding: 4px 6px;
+  text-align: left;
 }
 
 .dom-servis-dispatch-card {
@@ -1160,6 +1357,60 @@
   padding: 14px;
 }
 
+.dom-servis-dispatch-drawer__history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dom-servis-dispatch-drawer__history-item {
+  background: rgba(19, 23, 31, 0.42);
+  border: 1px solid rgba(76, 84, 103, 0.3);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+
+.dom-servis-dispatch-drawer__history-row {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+summary.dom-servis-dispatch-drawer__history-row {
+  cursor: pointer;
+}
+
+.dom-servis-dispatch-drawer__history-time {
+  color: #99a6ba;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.dom-servis-dispatch-drawer__history-title {
+  color: #eef2f9;
+  flex: 1 1 auto;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  min-width: 0;
+}
+
+.dom-servis-dispatch-drawer__history-actor {
+  color: #99a6ba;
+  font-size: 12px;
+}
+
+.dom-servis-dispatch-drawer__history-line {
+  color: #aab4c8;
+  font-size: 13px;
+  line-height: 1.45;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
 .dom-servis-dispatch-drawer__assignment-panel {
   align-items: flex-end;
   display: grid;
@@ -1169,6 +1420,17 @@
 
 .dom-servis-dispatch-drawer__assignment-control {
   margin-bottom: 0;
+}
+
+.dom-servis-dispatch-drawer__assignment-warning {
+  background: rgba(215, 95, 124, 0.16);
+  border: 1px solid rgba(215, 95, 124, 0.6);
+  border-radius: 10px;
+  color: #ffb3c4;
+  font-size: 12px;
+  line-height: 1.45;
+  margin-top: 8px;
+  padding: 6px 10px;
 }
 
 .dom-servis-dispatch-drawer__assignment-control label {
@@ -1232,6 +1494,51 @@
   flex-direction: column;
   gap: 10px;
   padding: 22px 24px;
+}
+
+.dom-servis-dispatch-admin__export-fields {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+
+.dom-servis-dispatch-admin__table-wrap {
+  margin-bottom: 16px;
+  overflow-x: auto;
+}
+
+.dom-servis-dispatch-admin__table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.dom-servis-dispatch-admin__table th,
+.dom-servis-dispatch-admin__table td {
+  border-bottom: 1px solid rgba(84, 93, 116, 0.35);
+  padding: 6px 8px;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.dom-servis-dispatch-admin__table th {
+  color: #9eabba;
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.dom-servis-dispatch-admin__check {
+  align-items: center;
+  display: flex;
+  font-weight: normal;
+  gap: 6px;
+  margin: 0 0 4px;
+  white-space: nowrap;
+}
+
+.dom-servis-dispatch-admin__table .form-control {
+  min-width: 80px;
 }
 
 .dom-servis-dispatch-admin__settings-card {
@@ -1514,6 +1821,118 @@
   margin-top: 8px;
 }
 
+/* Client message pasted into the new job form. */
+.dom-servis-dispatch-intake {
+  background: rgba(47, 111, 208, 0.12);
+  border: 1px dashed rgba(110, 160, 235, 0.55);
+  border-radius: 14px;
+  margin-bottom: 20px;
+  padding: 14px;
+}
+
+.dom-servis-dispatch-intake .form-group {
+  margin-bottom: 10px;
+}
+
+.dom-servis-dispatch-intake textarea {
+  min-height: 96px;
+  resize: vertical;
+}
+
+.dom-servis-dispatch-intake__head {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.dom-servis-dispatch-intake__head label {
+  margin-bottom: 0;
+}
+
+.dom-servis-dispatch-intake__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Zammad's `.btn + .btn` margin pushed the second button sideways when the
+   buttons wrapped on a phone; the gap spaces them. */
+.dom-servis-dispatch-intake__actions .btn {
+  margin: 0;
+}
+
+.dom-servis-dispatch-intake__status {
+  color: #c9d6ea;
+  font-size: 13px;
+  line-height: 1.5;
+  margin-top: 10px;
+}
+
+.dom-servis-dispatch-intake__checks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+}
+
+.dom-servis-dispatch-intake__check {
+  align-items: flex-start;
+  color: #dfe5ee;
+  display: flex;
+  font-size: 13px;
+  gap: 8px;
+  line-height: 1.45;
+}
+
+.dom-servis-dispatch-intake__check-mark {
+  border-radius: 50%;
+  flex: 0 0 18px;
+  font-size: 11px;
+  font-weight: 800;
+  height: 18px;
+  line-height: 18px;
+  text-align: center;
+}
+
+.dom-servis-dispatch-intake__check.is-ok .dom-servis-dispatch-intake__check-mark {
+  background: rgba(64, 170, 110, 0.25);
+  color: #7fd8a4;
+}
+
+.dom-servis-dispatch-intake__check.is-info .dom-servis-dispatch-intake__check-mark {
+  background: rgba(110, 160, 235, 0.25);
+  color: #a9c8f5;
+}
+
+.dom-servis-dispatch-intake__check.is-warning .dom-servis-dispatch-intake__check-mark {
+  background: rgba(230, 170, 60, 0.25);
+  color: #f0c88a;
+}
+
+.dom-servis-dispatch-intake__check.is-error .dom-servis-dispatch-intake__check-mark {
+  background: rgba(220, 80, 80, 0.25);
+  color: #f3a0a0;
+}
+
+.dom-servis-dispatch-intake__check.is-error {
+  color: #f6c4c4;
+}
+
+.dom-servis-dispatch-intake__last-address {
+  margin-top: 8px;
+  text-align: left;
+  white-space: normal;
+}
+
+.dom-servis-dispatch-modal .form-control.is-from-text {
+  border-color: rgba(110, 160, 235, 0.9);
+  box-shadow: 0 0 0 2px rgba(110, 160, 235, 0.22);
+}
+
 .dom-servis-dispatch-modal__attachment-toolbar {
   align-items: center;
   display: grid;
@@ -1640,14 +2059,50 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* On a phone the new job form takes the whole screen. 100vh reaches behind
+     the browser's address bar and hid the publish button; 100dvh is the
+     visible height. The subtitle and the footer hint gave up a third of the
+     screen, so the pasted text and the fields it filled get it instead. */
   .dom-servis-dispatch-modal__dialog {
-    max-height: calc(100vh - 20px);
-    margin: 10px auto;
-    width: calc(100vw - 20px);
+    border-radius: 0;
+    border-width: 0;
+    height: 100vh;
+    height: 100dvh;
+    margin: 0;
+    max-height: none;
+    width: 100%;
+  }
+
+  .dom-servis-dispatch-modal__header,
+  .dom-servis-dispatch-modal__footer {
+    padding: 12px 16px;
+  }
+
+  .dom-servis-dispatch-modal__header p,
+  .dom-servis-dispatch-modal__hint {
+    display: none;
+  }
+
+  .dom-servis-dispatch-modal__body {
+    padding: 16px;
   }
 
   .dom-servis-dispatch-modal__footer-actions {
     width: 100%;
+  }
+
+  .dom-servis-dispatch-modal__footer-actions .btn {
+    flex: 1 1 auto;
+    margin: 0;
+  }
+
+  .dom-servis-dispatch-intake {
+    margin-bottom: 16px;
+    padding: 12px;
+  }
+
+  .dom-servis-dispatch-intake__actions .btn {
+    flex: 1 1 auto;
   }
 
   .dom-servis-dispatch-drawer__attachment-item {
@@ -1678,9 +2133,164 @@
   cursor: pointer;
 }
 
+.dom-servis-dispatch-card__tag--fit {
+  background: rgba(93, 210, 179, 0.16);
+  border-color: rgba(93, 210, 179, 0.5);
+  color: #9ff0d8;
+}
+
 .dom-servis-dispatch-card__tag.is-active {
   background: linear-gradient(135deg, #5dd2b3, #328ecf);
   color: #08131f;
+}
+
+/* Master report form and its summary in the job card. */
+.dom-servis-dispatch-report__section + .dom-servis-dispatch-report__section {
+  border-top: 1px solid rgba(84, 93, 116, 0.35);
+  margin-top: 18px;
+  padding-top: 18px;
+}
+
+.dom-servis-dispatch-report__title {
+  color: #f3f6fb;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  margin-bottom: 10px;
+  text-transform: uppercase;
+}
+
+.dom-servis-dispatch-report__item {
+  background: rgba(23, 27, 36, 0.68);
+  border: 1px solid rgba(84, 93, 116, 0.55);
+  border-radius: 14px;
+  margin-bottom: 10px;
+  padding: 10px 12px;
+}
+
+.dom-servis-dispatch-report__item--part {
+  border-color: rgba(77, 196, 255, 0.35);
+}
+
+.dom-servis-dispatch-report__item-head {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+.dom-servis-dispatch-report__item-head .form-control {
+  flex: 1 1 auto;
+}
+
+.dom-servis-dispatch-report__kind {
+  color: #9eabba;
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.dom-servis-dispatch-report__item-numbers {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-top: 8px;
+}
+
+.dom-servis-dispatch-report__item-numbers label,
+.dom-servis-dispatch-report__line-amount {
+  color: #9eabba;
+  display: flex;
+  flex-direction: column;
+  font-size: 11px;
+  gap: 4px;
+  margin: 0;
+}
+
+.dom-servis-dispatch-report__line-amount strong {
+  color: #f5f7fa;
+  font-size: 15px;
+  padding-top: 8px;
+}
+
+.dom-servis-dispatch-report__hint {
+  color: #9eabba;
+  font-size: 12px;
+  line-height: 1.5;
+  margin-top: 6px;
+}
+
+.dom-servis-dispatch-report__check {
+  align-items: center;
+  color: #dbe4f0;
+  display: flex;
+  font-size: 13px;
+  gap: 8px;
+  margin: 8px 0 0;
+}
+
+.dom-servis-dispatch-report__add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dom-servis-dispatch-report__add select {
+  flex: 1 1 220px;
+}
+
+.dom-servis-dispatch-report__sum {
+  color: #c9cfd8;
+  display: flex;
+  font-size: 14px;
+  justify-content: space-between;
+  padding: 4px 0;
+}
+
+.dom-servis-dispatch-report__sum strong {
+  color: #f5f7fa;
+}
+
+.dom-servis-dispatch-report__sum--strong {
+  border-top: 1px dashed rgba(84, 93, 116, 0.55);
+  font-weight: 800;
+}
+
+.dom-servis-dispatch-report__missing {
+  background: rgba(255, 176, 32, 0.08);
+  border: 1px solid rgba(255, 176, 32, 0.4);
+  border-radius: 14px;
+  margin-top: 18px;
+  padding: 12px 14px;
+}
+
+.dom-servis-dispatch-report__missing.is-hidden {
+  display: none;
+}
+
+.dom-servis-dispatch-report__missing ul,
+.dom-servis-dispatch-report__lines {
+  color: #f0d8a8;
+  font-size: 13px;
+  margin: 0;
+  padding-left: 18px;
+}
+
+.dom-servis-dispatch-report__lines {
+  color: #dbe4f0;
+  margin-bottom: 8px;
+}
+
+.dom-servis-dispatch-report__line {
+  color: #c9cfd8;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+@media (max-width: 767px) {
+  .dom-servis-dispatch-report__item-numbers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .dom-servis-dispatch-tag-selector {
@@ -1712,6 +2322,32 @@
   background: linear-gradient(135deg, #6f8bff, #4dc4ff);
   border-color: transparent;
   color: #07131f;
+}
+
+.dom-servis-dispatch-tag-selector__group + .dom-servis-dispatch-tag-selector__group {
+  border-top: 1px solid rgba(84, 93, 116, 0.35);
+  margin-top: 10px;
+  padding-top: 10px;
+}
+
+.dom-servis-dispatch-tag-selector__group-title {
+  color: #9eabba;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  margin-bottom: 8px;
+  text-transform: uppercase;
+}
+
+.dom-servis-dispatch-tag-selector__group:not([open])
+  .dom-servis-dispatch-tag-selector__group-title {
+  margin-bottom: 0;
+}
+
+.dom-servis-dispatch-tag-selector__group-count {
+  color: #4dc4ff;
+  margin-left: 4px;
 }
 
 .dom-servis-dispatch-tag-selector__empty {
@@ -1847,6 +2483,31 @@
     padding: 14px 14px 28px;
   }
 
+  /* The hero with «Новая заявка» is hidden on a phone, so a phone had no way
+     to open the new job form. The button stays at the bottom in thumb reach,
+     above the home indicator; the shell leaves room for it under the cards. */
+  .dom-servis-dispatch-board__shell.is-mobile.has-mobile-create {
+    padding-bottom: calc(96px + env(safe-area-inset-bottom));
+  }
+
+  .dom-servis-dispatch-board__mobile-create {
+    background: linear-gradient(180deg, rgba(24, 28, 38, 0), rgba(24, 28, 38, 0.96) 40%);
+    bottom: 0;
+    left: 0;
+    padding: 20px 16px calc(12px + env(safe-area-inset-bottom));
+    pointer-events: none;
+    position: fixed;
+    right: 0;
+    z-index: 30;
+  }
+
+  .dom-servis-dispatch-board__mobile-create .btn {
+    font-size: 16px;
+    min-height: 52px;
+    pointer-events: auto;
+    width: 100%;
+  }
+
   .dom-servis-dispatch-board__shell.is-mobile .dom-servis-dispatch-board__mobile-shell {
     display: block;
     margin-bottom: 14px;
@@ -1871,7 +2532,9 @@
   }
 
   .dom-servis-dispatch-board__shell.is-mobile .dom-servis-dispatch-board__mobile-actions .btn,
-  .dom-servis-dispatch-board__shell.is-mobile .dom-servis-dispatch-board__mobile-workspace-filters .btn {
+  .dom-servis-dispatch-board__shell.is-mobile
+    .dom-servis-dispatch-board__mobile-workspace-filters
+    .btn {
     min-height: 52px;
     width: 100%;
   }
@@ -1949,7 +2612,9 @@
     font-size: 13px;
   }
 
-  .dom-servis-dispatch-board__shell.is-mobile .dom-servis-dispatch-board__week-summary .form-control {
+  .dom-servis-dispatch-board__shell.is-mobile
+    .dom-servis-dispatch-board__week-summary
+    .form-control {
     min-width: 0;
     width: 100%;
   }
@@ -1963,8 +2628,10 @@
     scrollbar-width: none;
   }
 
-  .dom-servis-dispatch-board__shell.is-mobile .dom-servis-dispatch-board__filters::-webkit-scrollbar,
-  .dom-servis-dispatch-board__shell.is-mobile .dom-servis-dispatch-board__day-filters::-webkit-scrollbar {
+  .dom-servis-dispatch-board__shell.is-mobile
+    .dom-servis-dispatch-board__filters::-webkit-scrollbar,
+  .dom-servis-dispatch-board__shell.is-mobile
+    .dom-servis-dispatch-board__day-filters::-webkit-scrollbar {
     display: none;
   }
 
@@ -1975,7 +2642,9 @@
     padding: 10px 12px;
   }
 
-  .dom-servis-dispatch-board__shell.is-mobile .dom-servis-dispatch-board__filters--tags .btn:last-child {
+  .dom-servis-dispatch-board__shell.is-mobile
+    .dom-servis-dispatch-board__filters--tags
+    .btn:last-child {
     margin-left: 0;
   }
 
@@ -2243,19 +2912,25 @@
   .dom-servis-dispatch-board__shell.is-mobile .dom-servis-dispatch-board__mobile-stage::before,
   .dom-servis-dispatch-board__shell.is-mobile .dom-servis-dispatch-board__mobile-week-panel::before,
   .dom-servis-dispatch-board__shell.is-mobile .dom-servis-dispatch-card::before {
-    content: "";
+    content: '';
     position: absolute;
     left: 14px;
     right: 14px;
     top: 0;
     height: 1px;
-    background: linear-gradient(90deg, rgba(255, 240, 220, 0.16), transparent 22%, transparent 78%, rgba(142, 171, 255, 0.12));
+    background: linear-gradient(
+      90deg,
+      rgba(255, 240, 220, 0.16),
+      transparent 22%,
+      transparent 78%,
+      rgba(142, 171, 255, 0.12)
+    );
   }
 
   .dom-servis-dispatch-board__shell.is-mobile .dom-servis-dispatch-board__mobile-stage::after,
   .dom-servis-dispatch-board__shell.is-mobile .dom-servis-dispatch-board__mobile-week-panel::after,
   .dom-servis-dispatch-board__shell.is-mobile .dom-servis-dispatch-card::after {
-    content: "";
+    content: '';
     position: absolute;
     inset: 0;
     border-radius: inherit;
@@ -2311,7 +2986,9 @@
     margin-top: 14px;
   }
 
-  .dom-servis-dispatch-board__shell.is-mobile .dom-servis-dispatch-board__mobile-workspace-filters .btn {
+  .dom-servis-dispatch-board__shell.is-mobile
+    .dom-servis-dispatch-board__mobile-workspace-filters
+    .btn {
     display: grid;
     align-content: center;
     min-height: 76px;
@@ -2328,7 +3005,10 @@
       0 10px 24px rgba(0, 0, 0, 0.22);
   }
 
-  .dom-servis-dispatch-board__shell.is-mobile .dom-servis-dispatch-board__mobile-workspace-filters .btn span {
+  .dom-servis-dispatch-board__shell.is-mobile
+    .dom-servis-dispatch-board__mobile-workspace-filters
+    .btn
+    span {
     justify-self: center;
     color: #e4e9f3;
     font-size: 13px;
@@ -2336,14 +3016,19 @@
     text-align: center;
   }
 
-  .dom-servis-dispatch-board__shell.is-mobile .dom-servis-dispatch-board__mobile-workspace-filters .btn strong {
+  .dom-servis-dispatch-board__shell.is-mobile
+    .dom-servis-dispatch-board__mobile-workspace-filters
+    .btn
+    strong {
     align-self: end;
     color: #9bbcff;
     font-size: 22px;
     line-height: 1;
   }
 
-  .dom-servis-dispatch-board__shell.is-mobile .dom-servis-dispatch-board__mobile-workspace-filters .btn.is-active {
+  .dom-servis-dispatch-board__shell.is-mobile
+    .dom-servis-dispatch-board__mobile-workspace-filters
+    .btn.is-active {
     background:
       linear-gradient(145deg, rgba(104, 118, 224, 0.82), rgba(69, 77, 138, 0.94)),
       radial-gradient(circle at 30% 18%, rgba(255, 255, 255, 0.12), transparent 38%);
@@ -2354,8 +3039,14 @@
       0 12px 30px rgba(43, 54, 111, 0.34);
   }
 
-  .dom-servis-dispatch-board__shell.is-mobile .dom-servis-dispatch-board__mobile-workspace-filters .btn.is-active span,
-  .dom-servis-dispatch-board__shell.is-mobile .dom-servis-dispatch-board__mobile-workspace-filters .btn.is-active strong {
+  .dom-servis-dispatch-board__shell.is-mobile
+    .dom-servis-dispatch-board__mobile-workspace-filters
+    .btn.is-active
+    span,
+  .dom-servis-dispatch-board__shell.is-mobile
+    .dom-servis-dispatch-board__mobile-workspace-filters
+    .btn.is-active
+    strong {
     color: #fff6ea;
   }
 
@@ -2422,7 +3113,9 @@
     font-style: normal;
   }
 
-  .dom-servis-dispatch-board__shell.is-mobile .dom-servis-dispatch-board__mobile-day-card.has-load .dom-servis-dispatch-board__mobile-day-count {
+  .dom-servis-dispatch-board__shell.is-mobile
+    .dom-servis-dispatch-board__mobile-day-card.has-load
+    .dom-servis-dispatch-board__mobile-day-count {
     color: #eef3ff;
   }
 
@@ -2430,12 +3123,17 @@
     border-color: rgba(223, 177, 110, 0.34);
   }
 
-  .dom-servis-dispatch-board__shell.is-mobile .dom-servis-dispatch-board__mobile-day-card.is-today .dom-servis-dispatch-board__mobile-day-label,
-  .dom-servis-dispatch-board__shell.is-mobile .dom-servis-dispatch-board__mobile-day-card.is-today .dom-servis-dispatch-board__mobile-day-date {
+  .dom-servis-dispatch-board__shell.is-mobile
+    .dom-servis-dispatch-board__mobile-day-card.is-today
+    .dom-servis-dispatch-board__mobile-day-label,
+  .dom-servis-dispatch-board__shell.is-mobile
+    .dom-servis-dispatch-board__mobile-day-card.is-today
+    .dom-servis-dispatch-board__mobile-day-date {
     color: #e3b47f;
   }
 
-  .dom-servis-dispatch-board__shell.is-mobile .dom-servis-dispatch-board__mobile-day-card.is-active {
+  .dom-servis-dispatch-board__shell.is-mobile
+    .dom-servis-dispatch-board__mobile-day-card.is-active {
     background:
       linear-gradient(145deg, rgba(102, 117, 220, 0.88), rgba(69, 78, 142, 0.96)),
       radial-gradient(circle at 28% 16%, rgba(255, 255, 255, 0.12), transparent 40%);
@@ -2446,12 +3144,18 @@
       0 14px 28px rgba(38, 48, 97, 0.32);
   }
 
-  .dom-servis-dispatch-board__shell.is-mobile .dom-servis-dispatch-board__mobile-day-card.is-active .dom-servis-dispatch-board__mobile-day-label,
-  .dom-servis-dispatch-board__shell.is-mobile .dom-servis-dispatch-board__mobile-day-card.is-active .dom-servis-dispatch-board__mobile-day-count {
+  .dom-servis-dispatch-board__shell.is-mobile
+    .dom-servis-dispatch-board__mobile-day-card.is-active
+    .dom-servis-dispatch-board__mobile-day-label,
+  .dom-servis-dispatch-board__shell.is-mobile
+    .dom-servis-dispatch-board__mobile-day-card.is-active
+    .dom-servis-dispatch-board__mobile-day-count {
     color: #fff8ee;
   }
 
-  .dom-servis-dispatch-board__shell.is-mobile .dom-servis-dispatch-board__mobile-day-card.is-active .dom-servis-dispatch-board__mobile-day-date {
+  .dom-servis-dispatch-board__shell.is-mobile
+    .dom-servis-dispatch-board__mobile-day-card.is-active
+    .dom-servis-dispatch-board__mobile-day-date {
     color: rgba(255, 236, 214, 0.76);
   }
 
@@ -2467,7 +3171,9 @@
     cursor: pointer;
   }
 
-  .dom-servis-dispatch-board__shell.is-mobile .dom-servis-dispatch-board__mobile-filters summary::-webkit-details-marker {
+  .dom-servis-dispatch-board__shell.is-mobile
+    .dom-servis-dispatch-board__mobile-filters
+    summary::-webkit-details-marker {
     display: none;
   }
 
@@ -2569,8 +3275,115 @@
   }
 
   .dom-servis-dispatch-board__shell.is-mobile .dom-servis-dispatch-card__actions--mobile .btn {
-    min-height: 42px;
+    min-height: 44px;
     min-width: 138px;
     width: auto;
   }
+}
+
+/* Mobile layout fixes found by the Playwright audit at 360/390/412 px
+   (PR #57, task 3). */
+@media (max-width: 767px) {
+  /* Zammad gives .btn--text -10px side margins and `.btn + .btn` an extra
+     10px left margin. Inside these grids that shifts every pill sideways, so
+     the workspace filters overlap each other and stick out of the panel, and
+     the account menu links overlap. Grid gaps already space them. */
+  .dom-servis-dispatch-board__shell.is-mobile
+    .dom-servis-dispatch-board__mobile-workspace-filters
+    .btn,
+  .dom-servis-dispatch-mobile-menu__actions .btn {
+    margin: 0;
+  }
+
+  /* Touch targets were 40-42 px; 44 px is the WCAG 2.5.5 / Apple HIG minimum. */
+  .dom-servis-dispatch-board__shell.is-mobile .dom-servis-dispatch-board__mobile-push-action,
+  .dom-servis-dispatch-board__shell.is-mobile .dom-servis-dispatch-board__week-button {
+    height: 44px;
+    min-width: 44px;
+  }
+
+  .dom-servis-dispatch-board__shell.is-mobile .dom-servis-dispatch-board__mobile-menu-toggle {
+    height: 44px;
+    width: 44px;
+  }
+
+  .dom-servis-dispatch-board__shell.is-mobile .dom-servis-dispatch-chip {
+    min-height: 44px;
+  }
+
+  /* Zammad form controls and buttons are 40-41 px high. On the phone the
+     create/edit drawers and the filter panel need 44 px targets, and 16 px
+     text stops iOS Safari from zooming into a focused field. */
+  .dom-servis-dispatch-board.is-mobile .form-control,
+  .dom-servis-dispatch-board.is-mobile .btn,
+  .dom-servis-dispatch-board.is-mobile .dom-servis-dispatch-tag-selector__chip {
+    min-height: 44px;
+  }
+
+  .dom-servis-dispatch-board.is-mobile input.form-control,
+  .dom-servis-dispatch-board.is-mobile select.form-control,
+  .dom-servis-dispatch-board.is-mobile textarea.form-control {
+    font-size: 16px;
+  }
+
+  /* Tag buttons on the cards were 26 px high. 34 px plus a 5 px invisible
+     margin of the hit area gives 44 px; with the 10 px row gap the hit areas
+     of wrapped rows touch but do not overlap. */
+  .dom-servis-dispatch-board__shell.is-mobile button.dom-servis-dispatch-card__tag {
+    align-items: center;
+    display: inline-flex;
+    min-height: 34px;
+    position: relative;
+  }
+
+  .dom-servis-dispatch-board__shell.is-mobile button.dom-servis-dispatch-card__tag::before {
+    content: '';
+    inset: -5px 0;
+    position: absolute;
+  }
+
+  /* «НА СТЕНДЕ» is longer than the old «В ПУЛЕ» and wrapped into two lines
+     beside a long visit date. Keep the status on one line. */
+  .dom-servis-dispatch-board__shell.is-mobile .dom-servis-dispatch-card__status {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 420px) {
+  /* Week range and the three week buttons do not fit one row: «›» dropped
+     under «‹ Текущая» and the dates broke in two. Put the buttons on their
+     own full-width row instead. */
+  .dom-servis-dispatch-board__shell.is-mobile .dom-servis-dispatch-board__week-head {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .dom-servis-dispatch-board__shell.is-mobile .dom-servis-dispatch-board__week-head strong {
+    white-space: nowrap;
+  }
+
+  .dom-servis-dispatch-board__shell.is-mobile
+    .dom-servis-dispatch-board__week-head
+    .dom-servis-dispatch-board__week-actions {
+    flex: 1 0 100%;
+    gap: 8px;
+  }
+
+  .dom-servis-dispatch-board__shell.is-mobile
+    .dom-servis-dispatch-board__week-head
+    .dom-servis-dispatch-board__week-button--wide {
+    flex: 1;
+  }
+}
+
+/* White text on Zammad's success green (hsl(145, 51%, 45%)) is 2.9:1, below
+   WCAG AA 4.5:1 (axe color-contrast on «Опубликовать на стенд»). Darker
+   shade of the same hue inside the board only: 4.9:1. */
+.dom-servis-dispatch-board__shell .btn--success:not(.btn--secondary) {
+  background: hsl(145, 55%, 32%);
+}
+
+.dom-servis-dispatch-board__shell .btn--success:not(.btn--secondary):active {
+  background: hsl(145, 55%, 25%);
 }

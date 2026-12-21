@@ -5,7 +5,7 @@
 Два репозитория должны быть соседями. Из выбранного рабочего каталога:
 
 ```bash
-git clone https://github.com/koronamedia/Svib-Home-Service.git
+git clone https://github.com/kristoferdibua777-art/domservis.git Svib-Home-Service
 git clone https://github.com/koronamedia/Svib-Home-Service-docker-compose.git
 ```
 
@@ -46,7 +46,7 @@ git remote -v
 ```
 
 Скрипт использует соседние исходники, Dockerfile и docker-compose.local-build.yml.
-Адрес по умолчанию — http://localhost:8080.
+Адрес по умолчанию — <http://localhost:8080>.
 IMAGE_REPO и VERSION из окружения могут переопределить локальные defaults.
 
 Остановка:
@@ -173,4 +173,3 @@ Dockerfile нормализует CRLF для ряда файлов. Измен�
 Не переносить локальные реквизиты, снимки БД или историю пользовательских чатов в репозиторий.
 
 [К началу документации](../../developer.md)
-
