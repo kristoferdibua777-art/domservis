@@ -6,8 +6,9 @@ class AddPartnerIntakeFieldsToDomServisRequestSources < ActiveRecord::Migration[
     add_column :dom_servis_request_sources, :credential_version, :integer, null: false, default: 1
     add_column :dom_servis_request_sources, :challenge_required, :boolean, null: false, default: true
     add_column :dom_servis_request_sources, :rate_limit_config, :jsonb, null: false, default: {}
-    add_column :dom_servis_request_sources, :revoked_at, :datetime
+    add_column :dom_servis_request_sources, :revoked_at, :datetime, limit: 3
 
+    DomServis::RequestSource.reset_column_information
     backfill_public_embed_id
 
     change_column_null :dom_servis_request_sources, :public_embed_id, false
@@ -21,6 +22,7 @@ class AddPartnerIntakeFieldsToDomServisRequestSources < ActiveRecord::Migration[
     remove_column :dom_servis_request_sources, :challenge_required
     remove_column :dom_servis_request_sources, :credential_version
     remove_column :dom_servis_request_sources, :public_embed_id
+    DomServis::RequestSource.reset_column_information
   end
 
   private

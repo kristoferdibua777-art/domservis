@@ -117,9 +117,9 @@ RSpec.describe DomServis::RequestSource, current_user_id: 1 do
 
     it 'rejects a non-positive value' do
       source = described_class.new(
-        name:              'Partner G',
-        partner_key:       'partner-g',
-        status:            'paused',
+        name:               'Partner G',
+        partner_key:        'partner-g',
+        status:             'paused',
         credential_version: 0,
       )
 
@@ -131,9 +131,9 @@ RSpec.describe DomServis::RequestSource, current_user_id: 1 do
   describe '#rate_limit_config' do
     it 'accepts a well-formed configuration' do
       source = described_class.new(
-        name:             'Partner H',
-        partner_key:      'partner-h',
-        status:           'paused',
+        name:              'Partner H',
+        partner_key:       'partner-h',
+        status:            'paused',
         rate_limit_config: { 'per_minute' => 30, 'burst' => 10 },
       )
 
@@ -142,9 +142,9 @@ RSpec.describe DomServis::RequestSource, current_user_id: 1 do
 
     it 'rejects an unknown key' do
       source = described_class.new(
-        name:             'Partner I',
-        partner_key:      'partner-i',
-        status:           'paused',
+        name:              'Partner I',
+        partner_key:       'partner-i',
+        status:            'paused',
         rate_limit_config: { 'unknown_key' => 1 },
       )
 
@@ -154,9 +154,9 @@ RSpec.describe DomServis::RequestSource, current_user_id: 1 do
 
     it 'rejects a negative value' do
       source = described_class.new(
-        name:             'Partner J',
-        partner_key:      'partner-j',
-        status:           'paused',
+        name:              'Partner J',
+        partner_key:       'partner-j',
+        status:            'paused',
         rate_limit_config: { 'per_minute' => -1 },
       )
 

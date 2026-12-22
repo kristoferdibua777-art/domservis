@@ -10,14 +10,14 @@ RSpec.describe DomServis::IntakeAuditEvent do
       expect(event).to be_valid
     end
 
-    it 'rejects a blank decision' do
+    it 'rejects a blank decision', :aggregate_failures do
       event = described_class.new(decision: nil)
 
       expect(event).not_to be_valid
       expect(event.errors[:decision]).to be_present
     end
 
-    it 'rejects a decision outside the known vocabulary' do
+    it 'rejects a decision outside the known vocabulary', :aggregate_failures do
       event = described_class.new(decision: 'something_unexpected')
 
       expect(event).not_to be_valid
@@ -38,7 +38,7 @@ RSpec.describe DomServis::IntakeAuditEvent do
       expect(event).to be_valid
     end
 
-    it 'can be associated with an existing request source' do
+    it 'can be associated with an existing request source', current_user_id: 1 do
       source = DomServis::RequestSource.create!(
         name:        'Partner Audit',
         partner_key: 'partner-audit',
@@ -52,7 +52,7 @@ RSpec.describe DomServis::IntakeAuditEvent do
   end
 
   describe 'immutability' do
-    let(:event) { described_class.create!(decision: 'accepted') }
+    let!(:event) { described_class.create!(decision: 'accepted') }
 
     it 'refuses to update an existing event' do
       event.decision = 'rejected_unknown'
@@ -64,7 +64,7 @@ RSpec.describe DomServis::IntakeAuditEvent do
       expect { event.update_columns(decision: 'rejected_unknown') }.to raise_error(ActiveRecord::ReadOnlyRecord)
     end
 
-    it 'refuses to destroy an existing event' do
+    it 'refuses to destroy an existing event', :aggregate_failures do
       expect { event.destroy }.not_to change(described_class, :count)
       expect(event.destroyed?).to be(false)
     end
