@@ -6,6 +6,7 @@ class App.DomServisDispatchBoard extends App.Controller
     'click .js-day-filter': 'setDayFilter'
     'click .js-tag-filter-toggle': 'toggleTagFilter'
     'click .js-clear-tag-filters': 'clearTagFilters'
+    'click .js-toggle-all-tag-filters': 'toggleAllTagFilters'
     'click .js-week-shift': 'shiftWeek'
     'click .js-week-reset': 'resetWeek'
     'change .js-week-picker': 'pickWeek'
@@ -27,6 +28,12 @@ class App.DomServisDispatchBoard extends App.Controller
     'change .js-create-attachment-input': 'selectCreateAttachments'
     'click .js-remove-create-attachment': 'removeCreateAttachment'
     'change .js-create-attachment-kind': 'changeCreateAttachmentKind'
+    'input .js-intake-text': 'updateIntakeText'
+    'paste .js-intake-text': 'intakeTextPasted'
+    'click .js-intake-parse': 'parseIntakeText'
+    'click .js-intake-paste': 'pasteIntakeText'
+    'click .js-intake-clear': 'clearIntakeText'
+    'click .js-intake-use-last-address': 'useIntakeLastAddress'
     'click .js-save-edit': 'saveEdit'
     'input .js-visit-time-input': 'clearVisitTimeError'
     'click .js-edit-tag-toggle': 'toggleEditTag'
@@ -35,6 +42,16 @@ class App.DomServisDispatchBoard extends App.Controller
     'click .js-take-job': 'takeJob'
     'click .js-release-job': 'releaseJob'
     'click .js-set-status': 'setStatus'
+    'click .js-open-report': 'openReport'
+    'click .js-close-report': 'closeReport'
+    'change .js-report-add-price': 'addReportPriceItem'
+    'click .js-report-add-custom': 'addReportCustomItem'
+    'click .js-report-remove-item': 'removeReportItem'
+    'input .js-report-field': 'changeReportField'
+    'change .js-report-field': 'changeReportField'
+    'click .js-report-save': 'saveReport'
+    'click .js-report-evidence-trigger': 'triggerReportEvidenceUpload'
+    'change .js-report-evidence-input': 'uploadReportEvidence'
     'click .js-resync-ticket': 'resyncTicket'
     'click .js-trigger-attachment-upload': 'triggerAttachmentUpload'
     'change .js-upload-attachment-input': 'uploadAttachments'
@@ -59,7 +76,9 @@ class App.DomServisDispatchBoard extends App.Controller
     @effectivePolicy = null
     @policyRegistry = {}
     @availableTags = []
+    @tagGroups = []
     @activeTagFilters = []
+    @showAllTagFilters = false
     @jobs = []
     @loading = true
     @errorMessage = null
@@ -76,6 +95,13 @@ class App.DomServisDispatchBoard extends App.Controller
     @attachmentLoading = {}
     @attachmentUploading = {}
     @eventCollections = {}
+    @priceList = []
+    @reportResponses = {}
+    @reportOpen = false
+    @reportJobId = null
+    @reportDraft = null
+    @reportSaving = false
+    @reportUploading = false
     @createDraft = {}
     @createAttachmentFiles = []
     @createAttachmentUploading = false
@@ -83,18 +109,20 @@ class App.DomServisDispatchBoard extends App.Controller
     @mobileWorkspaceMenuOpen = false
     @pendingRealtimeRefresh = false
     @realtimeRefreshDelayId = null
-    @pushSubscribing = false
     @pushTesting = false
     @pushEnabled = false
     @initViewportMode()
     @statusFilter = 'mine' if @mobileView && @masterAccess()
     @bindRouteWatcher()
+    @bindPushStateWatcher()
     @bindDispatchBoardRealtimeRefresh()
     @resetCreateDraft()
 
     @render()
+    @syncPushState()
     @loadEffectivePolicy()
     @loadTags()
+    @loadPriceList()
     @loadOrganizations()
     @loadJobs()
 
@@ -113,12 +141,14 @@ class App.DomServisDispatchBoard extends App.Controller
   release: =>
     @stopViewportWatcher()
     @stopRouteWatcher()
+    @stopPushStateWatcher()
     @syncMobileShellState(false)
 
   render: ->
     defaultVisitDay = @defaultVisitDay()
     detailJob = @currentDetailJob()
     detailEditing = @detailEditing()
+    tagFilters = @tagFilterView()
 
     @html App.view('dom_servis_dispatch/board')(
       loading: @loading
@@ -139,7 +169,6 @@ class App.DomServisDispatchBoard extends App.Controller
       canCreateJob: @canCreatePublishedJob()
       pushSupported: @pushSupported() && @vapidPublicKey()
       pushEnabled: @pushEnabled
-      pushSubscribing: @pushSubscribing
       pushTesting: @pushTesting
       showEnablePush: @vapidPublicKey() && !@pushEnabled
       showTestPush: @pushSupported() && @vapidPublicKey() && @pushEnabled
@@ -148,11 +177,15 @@ class App.DomServisDispatchBoard extends App.Controller
       createAttachmentKind: @createAttachmentKind
       createAttachmentFiles: @buildCreateAttachmentDraft()
       createAttachmentUploading: @createAttachmentUploading
+      intake: @buildIntakeView()
       stats: @buildStats()
       statusFilters: @buildScopedStatusFilters()
       weekControls: @buildWeekControls()
       dayFilters: @buildDayFilters()
-      tagFilters: @buildTagFilters()
+      tagFilters: tagFilters.items
+      tagFiltersHidden: tagFilters.hidden
+      tagFiltersCollapsible: tagFilters.collapsible
+      tagFiltersExpanded: @showAllTagFilters
       createOpen: @createOpen
       editOpen: @editOpen
       calendarAvailable: @calendarAvailable()
@@ -171,11 +204,16 @@ class App.DomServisDispatchBoard extends App.Controller
       detailAttachmentLoading: @attachmentLoading["#{detailJob?.id}"] is true
       detailAttachmentUploading: @attachmentUploading["#{detailJob?.id}"] is true
       detailHistory: @buildHistoryEntries(detailJob)
+      detailReport: @buildDetailReportView(detailJob)
+      reportOpen: @reportOpen
+      report: @buildReportView()
       detailHistoryLoading: detailJob? && !@eventCollections["#{detailJob.id}"]?
       organizationOptions: @organizationOptions()
+      boardPartner: @boardPartner
       privateOrganizationId: @privateOrganizationId()
       jobCards: @buildJobCards()
       createTagOptions: @availableTagOptions(@createDraft.work_tags)
+      createTagGroups: @availableTagGroups(@createDraft.work_tags)
       defaultVisitDay: defaultVisitDay
       defaultVisitDate: @nextDateForDay(defaultVisitDay)
       todayLabel: @weekdayLabel(defaultVisitDay)
@@ -278,6 +316,7 @@ class App.DomServisDispatchBoard extends App.Controller
         @loading = false
         @render()
         @loadEvents(@detailJobId) if @detailOpen && @detailJobId
+        @loadReport(@detailJobId) if @detailOpen && @detailJobId && !@reportOpen
         @loadCalendarJobs() if @viewMode is 'calendar'
         @flushPendingRealtimeRefresh()
       error: (xhr) =>
@@ -293,23 +332,27 @@ class App.DomServisDispatchBoard extends App.Controller
       @scheduleRealtimeRefresh()
     )
 
+  # An open form keeps its fields: board refreshes wait until it is closed.
+  formOpen: ->
+    @createOpen || @editOpen || @reportOpen
+
   scheduleRealtimeRefresh: =>
     @pendingRealtimeRefresh = true
-    return if @createOpen || @editOpen
+    return if @formOpen()
     return if @loading
 
     @realtimeRefreshDelayId = @delay(@performRealtimeRefresh, 1200, 'dom_servis_dispatch_jobs_realtime_refresh')
 
   performRealtimeRefresh: =>
     @realtimeRefreshDelayId = null
-    return if @createOpen || @editOpen
+    return if @formOpen()
 
     @pendingRealtimeRefresh = false
     @loadJobs(manualRefresh: true)
 
   flushPendingRealtimeRefresh: =>
     return if !@pendingRealtimeRefresh
-    return if @createOpen || @editOpen
+    return if @formOpen()
     return if @loading
 
     @scheduleRealtimeRefresh()
@@ -341,6 +384,8 @@ class App.DomServisDispatchBoard extends App.Controller
           statuses: data.statuses || {}
           fields: data.fields || {}
           settings: data.settings || {}
+        @masterProfile = data.master_profile || null
+        @boardPartner = data.board_partner || null
         @render() if !@loading
         @remindHistoryExport() if data.history_export_due
       error: =>
@@ -348,6 +393,7 @@ class App.DomServisDispatchBoard extends App.Controller
         @policySettings = {}
         App.DomServisDispatchCalendar.configure(@policySettings)
         @effectivePolicy = null
+        @boardPartner = null
         @render() if !@loading
     )
 
@@ -358,9 +404,11 @@ class App.DomServisDispatchBoard extends App.Controller
       url: "#{@apiPath}/dom_servis/dispatch/tags"
       success: (data) =>
         @availableTags = data?.tags || []
+        @tagGroups = data?.groups || []
         @render() if !@loading
       error: =>
         @availableTags = []
+        @tagGroups = []
         @render() if !@loading
     )
 
@@ -473,6 +521,11 @@ class App.DomServisDispatchBoard extends App.Controller
     @activeTagFilters = []
     @render()
 
+  toggleAllTagFilters: (e) =>
+    @preventDefaultAndStopPropagation(e)
+    @showAllTagFilters = !@showAllTagFilters
+    @render()
+
   shiftWeek: (e) =>
     @preventDefault(e)
     offset = parseInt($(e.currentTarget).data('offset'), 10) || 0
@@ -529,6 +582,7 @@ class App.DomServisDispatchBoard extends App.Controller
     @detailAssignAssigneeId = if job.assignee_id? then "#{job.assignee_id}" else ''
     @loadAttachments(job.id)
     @loadEvents(job.id)
+    @loadReport(job.id)
     @loadCalendarJobs(job.visit_date) if job.visit_date
     @render()
 
@@ -558,6 +612,7 @@ class App.DomServisDispatchBoard extends App.Controller
     @detailAssignAssigneeId = if job.assignee_id? then "#{job.assignee_id}" else ''
     @loadAttachments(job.id)
     @loadEvents(job.id)
+    @loadReport(job.id)
     @render()
 
   closeEdit: (e) =>
@@ -604,7 +659,7 @@ class App.DomServisDispatchBoard extends App.Controller
         return
         ui.notify(
           type: 'success'
-          msg: 'Заявка создана и опубликована в пул.'
+          msg: 'Заявка создана и опубликована на стенд.'
           timeout: 3000
         )
         ui.createOpen = false
@@ -626,7 +681,7 @@ class App.DomServisDispatchBoard extends App.Controller
     finalizeSuccess = =>
       @notify(
         type: 'success'
-        msg: 'Заявка создана и опубликована в пул.'
+        msg: 'Заявка создана и опубликована на стенд.'
         timeout: 3000
       )
       @createOpen = false
@@ -712,11 +767,15 @@ class App.DomServisDispatchBoard extends App.Controller
       description: ''
       comment: ''
 
+    @resetIntake()
+
   syncCreateDraftFromForm: ->
     return if !@createOpen
 
     read = (selector) =>
       @$(selector).val()?.toString() || ''
+
+    organizationId = @$('.js-create-organization-id').val()?.toString().trim()
 
     @createDraft =
       service_type: read('.js-create-service-type').trim()
@@ -727,13 +786,210 @@ class App.DomServisDispatchBoard extends App.Controller
       visit_date: read('.js-create-visit-date').trim() || @createDraft.visit_date || @formatDateInput(@nextDateForDay(@defaultVisitDay()))
       visit_time: read('.js-create-visit-time').trim()
       priority: read('.js-create-priority').trim() || 'medium'
-      organization_id: read('.js-create-organization-id').trim() || @createDraft.organization_id || "#{@privateOrganizationId() || ''}"
+      organization_id: organizationId ? @createDraft.organization_id
       work_tags: read('.js-create-work-tags').trim()
       description: read('.js-create-description').trim()
       comment: read('.js-create-comment').trim()
 
   updateCreateDraft: ->
     @syncCreateDraftFromForm()
+
+  # A client message pasted into the new job form is read on the server (by
+  # rules and, when an admin enabled it, by GigaChat) and fills the form; the
+  # dispatcher checks the fields and creates the job.
+  INTAKE_FIELDS: ['client_phone', 'client_name', 'address', 'service_type', 'priority', 'visit_date', 'visit_day', 'visit_time', 'description', 'comment', 'work_tags']
+  INTAKE_MARKS:
+    ok: '✓'
+    info: 'i'
+    warning: '!'
+    error: '✕'
+
+  # An insert into the text field at least this long is read like a paste.
+  INTAKE_PASTE_LENGTH: 20
+
+  resetIntake: ->
+    @intake =
+      text: ''
+      busy: false
+      pending: false
+      status: null
+      checks: []
+      client: null
+      values: {}
+    @intakeBaseline = _.clone(@createDraft || {})
+
+  buildIntakeView: ->
+    intake = @intake || {}
+    filled = {}
+    for field, value of (intake.values || {})
+      filled[field] = true if value && @createDraft?[field] is value
+
+    lastAddress = intake.client?.last_address
+    {
+      text: intake.text || ''
+      busy: intake.busy is true
+      status: intake.status || null
+      checks: intake.checks || []
+      filled: filled
+      canPaste: !!window.navigator?.clipboard?.readText
+      canClear: !!(intake.text || '').trim() || _.size(intake.values) > 0
+      lastAddress: if lastAddress && lastAddress isnt @createDraft?.address then lastAddress else null
+    }
+
+  # Android keyboards paste from their clipboard strip without a paste event,
+  # so a long insert is read like a paste too.
+  updateIntakeText: (e) =>
+    previous = @intake.text || ''
+    @intake.text = @$('.js-intake-text').val()?.toString() || ''
+    inserted = Math.max(@intake.text.length - previous.length, e?.originalEvent?.data?.length || 0)
+    @scheduleIntakeReading() if inserted >= @INTAKE_PASTE_LENGTH
+
+  intakeTextPasted: =>
+    @scheduleIntakeReading()
+
+  # The pasted text is in the field only after the paste event, and a paste
+  # also fires an input event: both lead to one reading.
+  scheduleIntakeReading: ->
+    @delay((=> @parseIntakeText()), 300, 'dom_servis_dispatch_intake_reading')
+
+  # Takes the text out with the values its reading put into the form that
+  # nobody changed since, so another message is read from scratch. On a phone
+  # this is easier than selecting the whole text.
+  clearIntakeText: (e) =>
+    @preventDefaultAndStopPropagation(e)
+    return if @intake.busy
+
+    @clearDelay('dom_servis_dispatch_intake_reading')
+    @syncCreateDraftFromForm()
+    for field, value of @intake.values when @createDraft[field] is value
+      @createDraft[field] = @intakeBaseline?[field] || ''
+
+    baseline = @intakeBaseline
+    @resetIntake()
+    @intakeBaseline = baseline
+    @render()
+
+  pasteIntakeText: (e) =>
+    @preventDefaultAndStopPropagation(e)
+    clipboard = window.navigator?.clipboard
+    if !clipboard?.readText
+      @notify(type: 'info', msg: 'Браузер не даёт прочитать буфер обмена. Вставьте текст в поле долгим нажатием.', timeout: 5000)
+      return
+
+    clipboard.readText().then(
+      (value) =>
+        pasted = (value || '').trim()
+        return if !pasted
+        field = @$('.js-intake-text')
+        current = (field.val()?.toString() || '').trim()
+        field.val(if current then "#{current}\n\n#{pasted}" else pasted)
+        @parseIntakeText()
+      =>
+        @notify(type: 'info', msg: 'Нет доступа к буферу обмена. Вставьте текст в поле долгим нажатием.', timeout: 5000)
+    )
+
+  parseIntakeText: (e) =>
+    @preventDefaultAndStopPropagation(e) if e
+    return if !@createOpen
+
+    field = @$('.js-intake-text')
+    @intake.text = field.val()?.toString() || '' if field.length
+    text = (@intake.text || '').trim()
+    if !text
+      @notify(type: 'error', msg: 'Вставьте текст от клиента.', timeout: 4000)
+      return
+
+    if @intake.busy
+      @intake.pending = true
+      return
+
+    @syncCreateDraftFromForm()
+    @intake.busy = true
+    @intake.status = null
+    @render()
+
+    @ajax(
+      id: 'dom_servis_dispatch_parse_input'
+      type: 'POST'
+      url: "#{@apiPath}/dom_servis/dispatch/jobs/parse_input"
+      data: JSON.stringify(input: text)
+      processData: true
+      success: (data) =>
+        @intake.busy = false
+        @applyIntakeDraft(data)
+        @rerunPendingIntake()
+      error: (xhr) =>
+        @intake.busy = false
+        return if !@createOpen
+        @intake.status = @extractError(xhr, 'Текст не удалось разобрать.')
+        @render()
+        @rerunPendingIntake()
+    )
+
+  rerunPendingIntake: ->
+    return if !@intake.pending || !@createOpen
+    @intake.pending = false
+    @parseIntakeText()
+
+  # Fills only the fields the dispatcher has not changed: still empty, still
+  # the default of a new job or still the value an earlier reading put there.
+  applyIntakeDraft: (data) =>
+    return if !@createOpen
+
+    @syncCreateDraftFromForm()
+    draft = data?.draft || {}
+    applied = 0
+    for field in @INTAKE_FIELDS
+      value = draft[field]
+      value = value.join(', ') if _.isArray(value)
+      continue if !value? || "#{value}" is ''
+      continue if !@intakeFieldReplaceable(field)
+      @createDraft[field] = "#{value}"
+      @intake.values[field] = "#{value}"
+      applied += 1 if field isnt 'visit_day' && field isnt 'comment'
+
+    @intake.checks = @intakeChecks(data?.checks)
+    @intake.client = data?.client || null
+    @intake.status = @intakeStatus(applied, data?.ai)
+    @render()
+    @revealIntakeResult()
+
+  # On a phone the filled fields are below the pasted text: after a reading
+  # the form scrolls to its result, with the fields right under it.
+  revealIntakeResult: ->
+    return if !@mobileView
+
+    body = @$('.dom-servis-dispatch-modal__body')[0]
+    result = @$('.dom-servis-dispatch-intake__status')[0]
+    return if !body || !result
+
+    body.scrollTop += result.getBoundingClientRect().top - body.getBoundingClientRect().top - 12
+
+  intakeFieldReplaceable: (field) ->
+    current = @createDraft[field] || ''
+    return true if !current
+    return true if current is "#{@intakeBaseline?[field] || ''}"
+    current is @intake.values[field]
+
+  intakeChecks: (checks) ->
+    for check in (checks || []) when check?.text
+      level = if @INTAKE_MARKS[check.level] then check.level else 'info'
+      { level: level, mark: @INTAKE_MARKS[level], text: check.text }
+
+  intakeStatus: (applied, ai) ->
+    return 'В тексте не нашлось новых данных для заявки.' if applied is 0
+    reader = if ai?.used then "ИИ (#{ai.model}) и правила" else 'правила'
+    "Заполнено полей: #{applied}, разбор: #{reader}. Проверьте их перед публикацией."
+
+  useIntakeLastAddress: (e) =>
+    @preventDefaultAndStopPropagation(e)
+    address = @intake.client?.last_address
+    return if !address
+
+    @syncCreateDraftFromForm()
+    @createDraft.address = address
+    @intake.values.address = address
+    @render()
 
   toggleCreateTag: (e) =>
     @preventDefaultAndStopPropagation(e)
@@ -887,10 +1143,10 @@ class App.DomServisDispatchBoard extends App.Controller
       type: 'POST'
       url: "#{@apiPath}/dom_servis/dispatch/jobs/#{id}/release"
       success: =>
-        @notify(type: 'success', msg: 'Заявка возвращена в пул.', timeout: 3000)
+        @notify(type: 'success', msg: 'Заявка возвращена на стенд.', timeout: 3000)
         @loadJobs(manualRefresh: true)
       error: (xhr) =>
-        @notify(type: 'error', msg: @extractError(xhr, 'Не удалось вернуть заявку в пул.'), timeout: 6000)
+        @notify(type: 'error', msg: @extractError(xhr, 'Не удалось вернуть заявку на стенд.'), timeout: 6000)
         @loadJobs(manualRefresh: true)
     )
 
@@ -914,6 +1170,335 @@ class App.DomServisDispatchBoard extends App.Controller
         @notify(type: 'error', msg: @extractError(xhr, 'Не удалось обновить статус.'), timeout: 6000)
         @loadJobs(manualRefresh: true)
     )
+
+  # Master report (decision 2026-10-24): a job is finished only with a report
+  # of the works and parts with prices, the payment, what was done,
+  # recommendations and a photo or an act. The form shows the calculator of
+  # App.DomServisDispatchReport; the server saves its own sums.
+  loadPriceList: =>
+    @ajax(
+      id: 'dom_servis_dispatch_price_list'
+      type: 'GET'
+      url: "#{@apiPath}/dom_servis/dispatch/price_list"
+      success: (data) =>
+        @priceList = data?.items || []
+        @render() if @reportOpen
+      error: =>
+        @priceList = []
+    )
+
+  # The report of a job with what the current user may do with it, read again
+  # on every open of the card.
+  loadReport: (jobId, callback) =>
+    return if !jobId
+
+    key = "#{jobId}"
+    @ajax(
+      id: "dom_servis_dispatch_report_#{jobId}"
+      type: 'GET'
+      url: "#{@apiPath}/dom_servis/dispatch/jobs/#{jobId}/report"
+      success: (data) =>
+        @reportResponses[key] = data || {}
+        callback?(data)
+        detailShown = @detailOpen && "#{@detailJobId}" is key && !@editOpen
+        reportShown = @reportOpen && "#{@reportJobId}" is key
+        @render() if detailShown || reportShown
+      error: =>
+        @reportResponses[key] = { report: null }
+        callback?(null)
+        @render() if @reportOpen && "#{@reportJobId}" is key
+    )
+
+  openReport: (e) =>
+    @preventDefaultAndStopPropagation(e)
+    job = @findJob($(e.currentTarget).data('id'))
+    return if !job
+
+    @reportOpen = true
+    @reportJobId = job.id
+    @reportDraft = null
+    @reportSaving = false
+    @loadAttachments(job.id)
+    @loadPriceList() if !@priceList.length
+    @loadReport(job.id, (data) =>
+      return if !@reportOpen || "#{@reportJobId}" isnt "#{job.id}"
+      @reportDraft = @reportDraftFrom(data?.report)
+    )
+    @render()
+
+  closeReport: (e) =>
+    @preventDefaultAndStopPropagation(e) if e
+    @reportOpen = false
+    @reportJobId = null
+    @reportDraft = null
+    @reportSaving = false
+    @render()
+    @flushPendingRealtimeRefresh()
+
+  reportDraftFrom: (report) ->
+    {
+      items: _.map(report?.items || [], (item) -> _.pick(item, 'price_item_id', 'kind', 'name', 'quantity', 'unit', 'list_price', 'price', 'bought_by_master'))
+      work_summary: report?.work_summary || ''
+      recommendations: report?.recommendations || ''
+      payment_method: report?.payment_method || ''
+      amount_paid: if report?.amount_paid then "#{report.amount_paid}" else ''
+    }
+
+  addReportPriceItem: (e) =>
+    select = $(e.currentTarget)
+    id = "#{select.val() || ''}"
+    return if !id || !@reportDraft
+
+    priceItem = _.find(@priceList, (item) -> "#{item.id}" is id)
+    select.val('')
+    return if !priceItem
+
+    @reportDraft.items.push(App.DomServisDispatchReport.itemFromPrice(priceItem))
+    @render()
+
+  addReportCustomItem: (e) =>
+    @preventDefaultAndStopPropagation(e)
+    return if !@reportDraft
+
+    kind = if $(e.currentTarget).data('kind') is 'part' then 'part' else 'work'
+    @reportDraft.items.push(App.DomServisDispatchReport.emptyItem(kind))
+    index = @reportDraft.items.length - 1
+    @render()
+    @$(".js-report-field[data-index='#{index}'][data-field='name']").trigger('focus')
+
+  removeReportItem: (e) =>
+    @preventDefaultAndStopPropagation(e)
+    return if !@reportDraft
+
+    index = parseInt($(e.currentTarget).data('index'), 10)
+    return if _.isNaN(index)
+
+    @reportDraft.items.splice(index, 1)
+    @render()
+
+  # Typing changes the draft and the sums in place: a full render would take
+  # the focus out of the field.
+  changeReportField: (e) =>
+    return if !@reportDraft
+
+    field = $(e.currentTarget)
+    key = field.data('field')
+    return if !key
+
+    value = if field.is(':checkbox') then field.prop('checked') else field.val()
+    index = field.data('index')
+
+    if index? && "#{index}" isnt ''
+      item = @reportDraft.items[parseInt(index, 10)]
+      return if !item
+
+      item[key] = value
+      @$(".js-report-line-amount[data-index='#{index}']").text(App.DomServisDispatchReport.money(App.DomServisDispatchReport.lineAmount(item)))
+    else
+      @reportDraft[key] = value
+
+    @refreshReportSummary()
+
+  refreshReportSummary: ->
+    view = @buildReportView()
+    return if !view || view.loading
+
+    for entry in view.sums
+      @$(".js-report-sum[data-sum='#{entry.key}']").text(entry.value)
+      @$(".js-report-sum-label[data-sum='#{entry.key}']").text(entry.label)
+
+    list = @$('.js-report-missing').empty()
+    list.append($('<li>').text(text)) for text in view.missing
+    list.closest('.js-report-missing-box').toggleClass('is-hidden', view.missing.length < 1)
+
+  saveReport: (e) =>
+    @preventDefaultAndStopPropagation(e)
+    return if !@reportDraft || @reportSaving
+
+    finish = "#{$(e.currentTarget).data('finish')}" is 'true'
+    jobId = @reportJobId
+    @reportSaving = true
+    @render()
+
+    @ajax(
+      id: "dom_servis_dispatch_report_save_#{jobId}"
+      type: 'PUT'
+      url: "#{@apiPath}/dom_servis/dispatch/jobs/#{jobId}/report"
+      data: JSON.stringify(@reportPayload(finish))
+      processData: true
+      success: (data) =>
+        @reportSaving = false
+        @reportResponses["#{jobId}"] = data || {}
+        if finish
+          @reportOpen = false
+          @reportJobId = null
+          @reportDraft = null
+          @notify(type: 'success', msg: 'Отчёт сдан, заявка завершена.', timeout: 4000)
+        else
+          @reportDraft = @reportDraftFrom(data?.report)
+          @notify(type: 'success', msg: (if data?.report?.complete then 'Отчёт сохранён.' else 'Черновик отчёта сохранён.'), timeout: 3000)
+        @loadEvents(jobId)
+        @loadJobs(manualRefresh: true)
+      error: (xhr) =>
+        @reportSaving = false
+        @notify(type: 'error', msg: @extractError(xhr, 'Не удалось сохранить отчёт.'), timeout: 8000)
+        @render()
+    )
+
+  reportPayload: (finish) ->
+    draft = @reportDraft
+    {
+      items: _.map(draft.items, (item) ->
+        {
+          price_item_id: item.price_item_id || null
+          kind: item.kind
+          name: "#{item.name || ''}".trim()
+          quantity: "#{item.quantity ? ''}"
+          unit: "#{item.unit || ''}".trim()
+          price: "#{item.price ? ''}"
+          bought_by_master: !!item.bought_by_master
+        }
+      )
+      work_summary: draft.work_summary
+      recommendations: draft.recommendations
+      payment_method: draft.payment_method
+      amount_paid: "#{draft.amount_paid ? ''}"
+      finish: finish
+    }
+
+  triggerReportEvidenceUpload: (e) =>
+    @preventDefaultAndStopPropagation(e)
+    @$('.js-report-evidence-input').trigger('click')
+
+  uploadReportEvidence: (e) =>
+    input = $(e.currentTarget)
+    files = input.prop('files')
+    jobId = @reportJobId
+    return if !jobId || !files || files.length < 1
+
+    kind = @$('.js-report-evidence-kind').val() || 'diagnostic_photo'
+    @reportUploading = true
+    @render()
+
+    @uploadAttachmentBatch(jobId, files, kind)
+      .done =>
+        @notify(type: 'success', msg: 'Файлы добавлены к заявке.', timeout: 3000)
+      .fail (xhr) =>
+        @notify(type: 'error', msg: @extractError(xhr, 'Не удалось загрузить файл.'), timeout: 5000)
+      .always =>
+        @reportUploading = false
+        @loadAttachments(jobId, true)
+
+  reportSumEntries: (calc, rates) ->
+    money = (value) -> App.DomServisDispatchReport.money(value)
+    sums = [
+      { key: 'works_total', label: 'Работы', value: money(calc.works_total) }
+      { key: 'parts_total', label: 'Запчасти', value: money(calc.parts_total) }
+      { key: 'total', label: 'Итого клиенту', value: money(calc.total), strong: true }
+    ]
+
+    if rates?.master_percent?
+      settlementLabel = if calc.master_settlement < 0 then 'Мастер сдаёт в кассу' else 'К выплате мастеру'
+      sums.push({ key: 'master_amount', label: "Доля мастера (#{calc.master_percent}% от работ)", value: money(calc.master_amount) })
+      sums.push({ key: 'parts_reimbursement', label: 'Возврат за запчасти мастеру', value: money(calc.parts_reimbursement) })
+      sums.push({ key: 'master_payout', label: 'Мастеру всего', value: money(calc.master_payout), strong: true })
+      sums.push({ key: 'money_at_master', label: 'Деньги клиента у мастера', value: money(calc.money_at_master) })
+      sums.push({ key: 'master_settlement', label: settlementLabel, value: money(Math.abs(calc.master_settlement)), strong: true })
+
+    if rates?.partner_percent?
+      base = if rates.partner_base is 'total' then 'от всей суммы' else 'от работ'
+      sums.push({ key: 'partner_amount', label: "Партнёру (#{calc.partner_percent}% #{base})", value: money(calc.partner_amount) })
+      sums.push({ key: 'company_amount', label: 'Компании', value: money(calc.company_amount), strong: true })
+
+    sums
+
+  buildReportView: ->
+    return null if !@reportOpen
+
+    job = @findJob(@reportJobId)
+    response = @reportResponses["#{@reportJobId}"]
+    return { loading: true, jobNumber: (if job then @jobNumber(job) else '') } if !@reportDraft || !response || !job
+
+    report = App.DomServisDispatchReport
+    rates = response.rates || {}
+    evidenceCount = report.evidenceCount(@attachmentCollections["#{job.id}"])
+
+    {
+      loading: false
+      jobId: job.id
+      jobNumber: @jobNumber(job)
+      title: job.service_type || 'Без названия'
+      status: job.status
+      draft: @reportDraft
+      items: _.map(@reportDraft.items, (item, index) ->
+        listPrice = if item.list_price? then report.number(item.list_price) else null
+        _.extend({}, item,
+          index: index
+          isPart: item.kind is 'part'
+          kindLabel: if item.kind is 'part' then 'Запчасть' else 'Работа'
+          amountLabel: report.money(report.lineAmount(item))
+          listPriceLabel: if listPrice? then report.money(listPrice) else null
+          priceChanged: listPrice? && report.number(item.price) isnt listPrice
+        )
+      )
+      priceGroups: _.map(report.priceGroups(@priceList, @normalizeTags(job.work_tags)), (group) ->
+        {
+          label: group.label
+          items: _.map(group.items, (item) -> { id: item.id, label: "#{item.name} · #{report.money(item.price)} / #{item.unit}" })
+        }
+      )
+      paymentMethods: response.payment_methods || []
+      sums: @reportSumEntries(report.calculate(@reportDraft, rates), rates)
+      missing: report.missing(@reportDraft, evidenceCount > 0)
+      evidenceCount: evidenceCount
+      evidenceKinds: [
+        { id: 'diagnostic_photo', label: 'Фото результата' }
+        { id: 'completion_act', label: 'Акт выполненных работ' }
+      ]
+      canEdit: response.can_edit == true
+      canFinish: response.can_finish == true
+      saving: @reportSaving
+      uploading: @reportUploading
+    }
+
+  # The report in the job card, read only.
+  buildDetailReportView: (job) ->
+    return null if !job || job.status is 'pool'
+
+    response = @reportResponses["#{job.id}"]
+    return { loading: true } if !response
+
+    report = response.report
+    money = (value) -> App.DomServisDispatchReport.money(value)
+    view =
+      loading: false
+      exists: !!report
+      complete: report?.complete == true
+      missing: report?.missing || []
+      canEdit: response.can_edit == true
+      buttonLabel: if report then 'Открыть отчёт' else 'Заполнить отчёт'
+      items: []
+      lines: []
+
+    return view if !report
+
+    view.items = _.map(report.items || [], (item) ->
+      line = "#{item.name}: #{item.quantity} #{item.unit} × #{money(item.price)} = #{money(item.amount)}"
+      line += " (по прайсу #{money(item.list_price)})" if item.price_changed
+      line += ' · куплено мастером' if item.bought_by_master
+      line
+    )
+    view.lines = _.compact([
+      "Итого клиенту: #{money(report.total)} (работы #{money(report.works_total)}, запчасти #{money(report.parts_total)})"
+      "Оплата: #{report.payment_method_label || 'не указана'}, получено #{money(report.amount_paid)}"
+      if report.master_amount? then "Мастеру: #{money(report.master_payout)} (доля #{report.master_percent}% — #{money(report.master_amount)}, запчасти #{money(report.parts_reimbursement)})" else null
+      if report.master_settlement? then (if report.master_settlement < 0 then "Мастер сдаёт в кассу: #{money(-report.master_settlement)}" else "К выплате мастеру: #{money(report.master_settlement)}") else null
+      if report.partner_amount? then "Партнёру: #{money(report.partner_amount)} (#{report.partner_percent}%), компании: #{money(report.company_amount)}" else null
+      if report.work_summary then "Что сделано: #{report.work_summary}" else null
+      if report.recommendations then "Рекомендации: #{report.recommendations}" else null
+      if report.master_name then "Мастер: #{report.master_name}" else null
+    ])
+    view
 
   # The backing ticket did not take the last change (the server records the
   # failure and retries once by itself); a dispatcher can retry right away.
@@ -1219,7 +1804,7 @@ class App.DomServisDispatchBoard extends App.Controller
       processData: true
       success: (data) =>
         @calendarJobs[date] = data || []
-        return if @createOpen || @editOpen
+        return if @formOpen()
 
         calendarDay = @viewMode is 'calendar' && @calendarAvailable() && @currentCalendarDate() is date
         cardDay = @detailOpen && "#{@currentDetailJob()?.visit_date || ''}" is date
@@ -1344,7 +1929,7 @@ class App.DomServisDispatchBoard extends App.Controller
 
     [
       { id: 'open', label: 'Открытые', count: _.filter(weekJobs, (job) -> job.status in ['pool', 'taken', 'in_progress']).length }
-      { id: 'pool', label: 'Пул', count: _.filter(weekJobs, (job) -> job.status is 'pool').length }
+      { id: 'pool', label: 'Стенд', count: _.filter(weekJobs, (job) -> job.status is 'pool').length }
       { id: 'active', label: 'В работе', count: _.filter(weekJobs, (job) -> job.status in ['taken', 'in_progress']).length }
       { id: 'mine', label: 'Мои', count: _.filter(weekJobs, (job) -> job.assignee_id is App.User.current()?.id).length }
       { id: 'done', label: 'Готово', count: _.filter(weekJobs, (job) -> job.status in ['done', 'closed']).length }
@@ -1435,7 +2020,7 @@ class App.DomServisDispatchBoard extends App.Controller
       controlsOpen: @mobileControlsOpen(workspaceFilters, currentStatus.id, weekControls)
       telemetry: [
         { label: 'Мои в работе', value: stats.mineActive }
-        { label: 'В пуле', value: stats.pool }
+        { label: 'На стенде', value: stats.pool }
         { label: 'На сегодня', value: stats.today }
       ]
     }
@@ -1472,7 +2057,7 @@ class App.DomServisDispatchBoard extends App.Controller
       badges.push(
         id: 'today'
         tone: 'today'
-        label: "Сегодня в пуле: #{stats.availableToday}"
+        label: "Сегодня на стенде: #{stats.availableToday}"
       )
 
     badges
@@ -1487,7 +2072,7 @@ class App.DomServisDispatchBoard extends App.Controller
   mobileQueueTitle: (statusId) ->
     switch statusId
       when 'mine' then 'Мои заявки'
-      when 'pool' then 'Заявки из пула'
+      when 'pool' then 'Заявки со стенда'
       when 'active' then 'Текущая работа'
       when 'done' then 'Завершённые заявки'
       when 'all' then 'Все заявки недели'
@@ -1509,7 +2094,7 @@ class App.DomServisDispatchBoard extends App.Controller
 
   buildMobileBoardSummary: ->
     stats = @buildStats()
-    "#{stats.mineActive} в работе • #{stats.pool} в пуле"
+    "#{stats.mineActive} в работе • #{stats.pool} на стенде"
 
   buildMobileWeekDays: ->
     _.map @weekdayItems(), (item) =>
@@ -1534,18 +2119,18 @@ class App.DomServisDispatchBoard extends App.Controller
     if @masterAccess() && @statusFilter is 'mine'
       return {
         title: 'У вас нет активных заявок.'
-        body: 'Переключитесь на пул или измените день, чтобы взять следующую заявку.'
+        body: 'Переключитесь на стенд или измените день, чтобы взять следующую заявку.'
       }
 
     if @statusFilter is 'pool'
       return {
-        title: 'В пуле сейчас нет доступных заявок.'
+        title: 'На стенде сейчас нет доступных заявок.'
         body: 'Смените неделю или день, чтобы проверить другой срез.'
       }
 
     {
       title: 'По текущему срезу заявок нет.'
-      body: 'Смените неделю или фильтр, либо создайте первую заявку в пул.'
+      body: 'Смените неделю или фильтр, либо создайте первую заявку на стенд.'
     }
 
   mobileLabels: ->
@@ -1605,10 +2190,28 @@ class App.DomServisDispatchBoard extends App.Controller
         canCancel: dispatcherAccess && job.status in ['pool', 'taken', 'in_progress'] && @actionAllowed('cancel_job') && @statusAllowed('cancelled')
         canClose: dispatcherAccess && job.status is 'done' && @actionAllowed('close_job') && @statusAllowed('closed')
         canEdit: @canOpenEdit(job)
+        fitsMaster: masterAccess && job.status is 'pool' && @jobFitsMaster(job)
         adminAccess: adminAccess
         masterAccess: masterAccess
       card.primaryAction = @buildCardPrimaryAction(card)
       card
+
+  # A pool job fits the master when it is of one of his directions and in
+  # one of his areas (decision 2026-10-24); a master with neither set gets
+  # no marks, as every job is his.
+  jobFitsMaster: (job) ->
+    profile = @masterProfile
+    return false if !profile || (_.isEmpty(profile.directions) && _.isEmpty(profile.areas))
+
+    tags = @normalizeTags(job.work_tags)
+    covers = (own, groupTags) ->
+      wanted = _.filter(tags, (tag) -> _.contains(groupTags, tag))
+      _.isEmpty(own) || _.isEmpty(wanted) || _.intersection(own, wanted).length > 0
+
+    covers(profile.directions, @tagNamesOfGroup('direction')) && covers(profile.areas, @tagNamesOfGroup('area'))
+
+  tagNamesOfGroup: (groupKey) ->
+    _.pluck(_.filter(@availableTags, (tag) -> tag.group is groupKey), 'name')
 
   buildCardPrimaryAction: (card) ->
     return null if !card
@@ -1620,13 +2223,13 @@ class App.DomServisDispatchBoard extends App.Controller
       return { label: 'В работу', buttonClass: 'btn--primary', handlerClass: 'js-set-status', status: 'in_progress' }
 
     if card.canFinish
-      return { label: 'Готово', buttonClass: 'btn--success', handlerClass: 'js-set-status', status: 'done' }
+      return { label: 'Отчёт и готово', buttonClass: 'btn--success', handlerClass: 'js-open-report' }
 
     if card.canClose
       return { label: 'Закрыть', buttonClass: 'btn--success', handlerClass: 'js-set-status', status: 'closed' }
 
     if card.canRelease
-      return { label: 'В пул', buttonClass: 'btn--text', handlerClass: 'js-release-job' }
+      return { label: 'На стенд', buttonClass: 'btn--text', handlerClass: 'js-release-job' }
 
     if card.canEdit
       return { label: 'Редактировать', buttonClass: 'btn--text', handlerClass: 'js-open-edit' }
@@ -1838,6 +2441,7 @@ class App.DomServisDispatchBoard extends App.Controller
       value: @fieldInputValue(job, fieldKey)
       displayValue: @fieldDisplayValue(job, fieldKey, unsupported)
       options: if fieldKey is 'work_tags' then @availableTagOptions(@fieldInputValue(job, fieldKey)) else @fieldOptions(fieldKey)
+      tagGroups: if fieldKey is 'work_tags' then @availableTagGroups(@fieldInputValue(job, fieldKey)) else []
       hint: @fieldHint(fieldKey, unsupported)
     }
 
@@ -2007,7 +2611,7 @@ class App.DomServisDispatchBoard extends App.Controller
     return 'Поле уже есть в матрице доступа, но его хранение или отдельный editor будут подключены следующим шагом.' if unsupported
     return 'Список исполнителей строится по активным пользователям Дом-Сервис.' if fieldKey is 'assignee_id'
     return 'Используется как заказчик / источник заказа: управляющая компания, партнёр или Частный заказ.' if fieldKey is 'organization_id'
-    return 'Диспетчер выбирает только существующие теги из общего словаря Zammad. Новые имена создаются через Manage > Tags.' if fieldKey is 'work_tags'
+    return 'Теги справочника работ и другие теги Zammad. Новые имена создаются через Manage > Tags.' if fieldKey is 'work_tags'
     return "#{@visitTimeFormatHint} Текст из входящей заявки сохраняется, пока поле не изменено." if fieldKey is 'visit_time'
     null
 
@@ -2153,11 +2757,11 @@ class App.DomServisDispatchBoard extends App.Controller
 
     switch eventType
       when 'created' then 'Заявка создана'
-      when 'published' then 'Опубликована в пул'
+      when 'published' then 'Опубликована на стенд'
       when 'taken' then 'Взята мастером'
       when 'assigned'
         if meta.to? then "Назначен мастер: #{@historyValue('assignee_id', meta.to)}" else 'Назначен мастер'
-      when 'released' then 'Возвращена в пул'
+      when 'released' then 'Возвращена на стенд'
       when 'status_changed' then transition('Статус', 'status')
       when 'moved_weekday' then transition('День визита', 'visit_day')
       when 'priority_changed' then transition('Приоритет', 'priority')
@@ -2173,6 +2777,7 @@ class App.DomServisDispatchBoard extends App.Controller
         else
           'Изменены данные заявки'
       when 'ai_parsed' then 'Заявка разобрана автоматически'
+      when 'report_saved' then (if meta.complete then 'Сдан отчёт мастера' else 'Сохранён черновик отчёта')
       else eventType
 
   historyLines: (eventType, meta) ->
@@ -2803,6 +3408,47 @@ class App.DomServisDispatchBoard extends App.Controller
       .sortBy((item) -> if item.selected then 0 else 1)
       .value()
 
+  # Tag options in the groups of the work tag dictionary (direction, kind of
+  # work, fault, ...); tags outside it are listed under the last group. The
+  # main groups and the groups with chosen tags start open.
+  TAG_GROUPS_OPEN: ['direction', 'work']
+
+  availableTagGroups: (selectedValue = []) ->
+    options = @availableTagOptions(selectedValue)
+    groupOf = (option) =>
+      _.find(@availableTags, (tag) -> tag.name is option.id)?.group || 'other'
+    groups = if @tagGroups.length then @tagGroups else [{ key: 'other', label: 'Теги' }]
+
+    _.compact(_.map(groups, (group) =>
+      groupOptions = _.sortBy(_.filter(options, (option) -> groupOf(option) is group.key), (option) => @tagCatalogIndex(option.id))
+      return null if !groupOptions.length
+      selectedCount = _.filter(groupOptions, (option) -> option.selected).length
+      {
+        key: group.key
+        label: group.label
+        options: groupOptions
+        selectedCount: selectedCount
+        open: selectedCount > 0 || _.contains(@TAG_GROUPS_OPEN, group.key)
+      }
+    ))
+
+  # The dictionary order of the server list; other tags keep their name order.
+  tagCatalogIndex: (tagName) ->
+    index = _.findIndex(@availableTags, (tag) -> tag.name is tagName)
+    if index < 0 then @availableTags.length else index
+
+  # The board filter shows the most used tags of the shown jobs; the rest
+  # behind "Ещё", chosen ones always.
+  TAG_FILTER_LIMIT: 12
+
+  tagFilterView: ->
+    items = @buildTagFilters()
+    collapsible = items.length > @TAG_FILTER_LIMIT
+    return { items: items, hidden: 0, collapsible: collapsible } if @showAllTagFilters || !collapsible
+
+    visible = _.filter(items, (item, index) => item.active || index < @TAG_FILTER_LIMIT)
+    { items: visible, hidden: items.length - visible.length, collapsible: collapsible }
+
   tagBadgeItems: (tagValue, limit = 4) ->
     _.map @normalizeTags(tagValue).slice(0, limit), (tagName) =>
       {
@@ -2815,6 +3461,11 @@ class App.DomServisDispatchBoard extends App.Controller
       chip = $(element)
       tagName = chip.data('tag')?.toString()?.trim()
       chip.toggleClass('is-active', _.contains(selectedTags, tagName))
+
+    container.find('.js-tag-group').each (index, element) ->
+      group = $(element)
+      count = group.find('.js-tag-toggle-chip.is-active').length
+      group.find('.js-tag-group-count').text(if count then count else '')
 
   # Ticket.number is the job number people see; job_code (or its fallback)
   # only stands in until the backing ticket exists.
@@ -2884,7 +3535,7 @@ class App.DomServisDispatchBoard extends App.Controller
       when 'closed' then 'Закрыта'
       when 'cancelled' then 'Отменена'
       when 'transferred_to_partner' then 'Передана партнёру'
-      else 'В пуле'
+      else 'На стенде'
 
   priorityLabel: (priority) ->
     switch priority
@@ -2945,75 +3596,41 @@ class App.DomServisDispatchBoard extends App.Controller
   vapidPublicKey: ->
     return document.querySelector('meta[name="dom-servis-vapid-public-key"]')?.content
 
-  # Request notification permission, subscribe the dispatch service worker
-  # to the push service, and persist the subscription on the backend.
-  enablePushNotifications: (e) =>
-    e?.preventDefault()
+  # The onboarding sheet of the dispatch shell subscribes on its own and
+  # announces it with this event.
+  bindPushStateWatcher: ->
+    @pushStateWatcher = => @syncPushState()
+    $(window).on('dom-servis-push-subscribed.domServisDispatchPush', @pushStateWatcher)
 
-    return if !@pushSupported()
-    return if @pushSubscribing
+  stopPushStateWatcher: ->
+    return if !@pushStateWatcher
+    $(window).off('dom-servis-push-subscribed.domServisDispatchPush', @pushStateWatcher)
+    @pushStateWatcher = null
 
-    if !@vapidPublicKey()
-      @notifyPushError(__('Push-уведомления не настроены администратором (нет VAPID ключа).'))
-      return
+  # The browser's subscription of the dispatch service worker, if any.
+  # `ready` only resolves inside the dispatch shell.
+  currentPushSubscription: ->
+    navigator.serviceWorker.ready.then (registration) -> registration.pushManager.getSubscription()
 
-    @pushSubscribing = true
-    @render()
+  # A device that is already subscribed gets «Тест» instead of an offer to
+  # enable notifications again after every reload.
+  syncPushState: ->
+    return if @pushEnabled || !@pushSupported() || !@vapidPublicKey()
 
-    # Use Promise chains instead of async/await: CoffeeScript 1.x (used by
-    # Sprockets eco/coffee compiler) does not understand `await`.
-    Notification.requestPermission()
-      .then (permission) =>
-        if permission != 'granted'
-          @pushSubscribing = false
-          @render()
-          # coffeelint: disable=detect_translatable_string
-          # Not user-facing: this is an internal control-flow sentinel,
-          # matched verbatim below via `error?.message == 'Permission
-          # denied'` to silently suppress the generic error toast. Wrapping
-          # it in __() would translate the message in non-en-US locales and
-          # break that exact-string comparison, incorrectly showing the
-          # generic "failed to enable push" toast whenever a user simply
-          # declines the browser permission prompt.
-          return Promise.reject(new Error('Permission denied'))
-          # coffeelint: enable=detect_translatable_string
-
-        navigator.serviceWorker.ready
-      .then (registration) =>
-        registration.pushManager.getSubscription()
-          .then (subscription) =>
-            return subscription if subscription
-
-            registration.pushManager.subscribe(
-              userVisibleOnly: true
-              applicationServerKey: @urlBase64ToUint8Array(@vapidPublicKey())
-            )
+    @currentPushSubscription()
       .then (subscription) =>
-        @persistPushSubscription(subscription)
-      .then =>
+        return if !subscription
+
         @pushEnabled = true
-        @pushSubscribing = false
         @render()
-      .catch (error) =>
-        @pushSubscribing = false
-        @render()
-        return if error?.message == 'Permission denied'
-        @notifyPushError('Не удалось включить push-уведомления.')
+      .catch -> null
 
-  # Send the browser-generated PushSubscription to the backend.
-  persistPushSubscription: (subscription) =>
-    payload = subscription.toJSON()
-
-    return new Promise (resolve, reject) =>
-      @ajax(
-        id:      'dom_servis_push_subscribe'
-        type:    'POST'
-        url:     "#{@apiPath}/dom_servis/dispatch/push_subscriptions"
-        data:    JSON.stringify(payload)
-        processData: true
-        success: resolve
-        error:   (xhr) => reject(new Error(@extractError(xhr, 'Не удалось сохранить подписку.')))
-      )
+  # Turning notifications on belongs to the onboarding sheet of the dispatch
+  # shell: it asks for the permission in its own tap, subscribes and tells
+  # the user what to do when the browser refuses.
+  enablePushNotifications: (e) ->
+    e?.preventDefault()
+    window.dispatchEvent(new Event('dom-servis-push-open'))
 
   # Sends a test push to all of the current user's subscriptions, so they
   # can confirm the channel works end-to-end after enabling it.
@@ -3028,30 +3645,22 @@ class App.DomServisDispatchBoard extends App.Controller
       id:    'dom_servis_push_test'
       type:  'POST'
       url:   "#{@apiPath}/dom_servis/dispatch/push_subscriptions/test"
-      success: =>
+      success: (data) =>
         @pushTesting = false
         @render()
+        @notify(type: 'success', msg: @pushTestSentMessage(data), timeout: 6000)
       error: (xhr) =>
         @pushTesting = false
         @render()
         @notifyPushError(@extractError(xhr, 'Тестовый пуш не отправлен.'))
     )
 
-  # Decode a base64url VAPID public key into a Uint8Array suitable for
-  # `pushManager.subscribe({ applicationServerKey })`.
-  urlBase64ToUint8Array: (base64String) ->
-    padding = '='.repeat((4 - (base64String.length % 4)) % 4)
-    base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/')
-
-    rawData = window.atob(base64)
-    outputArray = new Uint8Array(rawData.length)
-
-    i = 0
-    while i < rawData.length
-      outputArray[i] = rawData.charCodeAt(i)
-      i++
-
-    outputArray
+  # The test goes to every subscribed device of the user, not only to the
+  # one the button was pressed on.
+  pushTestSentMessage: (data) ->
+    devices = parseInt(data?.sent_to, 10) || 0
+    sent = if devices > 0 then "Тест отправлен, устройств: #{devices}." else 'Тест отправлен.'
+    "#{sent} Если уведомление не появилось, проверьте, что они разрешены браузеру в настройках телефона."
 
   notifyPushError: (message) ->
     App.Toast.create
@@ -3064,6 +3673,8 @@ class DomServisDispatchBoardRouter extends App.ControllerPermanent
 
   constructor: (params) ->
     super
+
+    return if App.MobileDetection.redirectToDispatchShell()
 
     @authenticateCheckRedirect()
 

@@ -1390,10 +1390,6 @@ msgstr ""
 msgid "Address of the proxy server for http and https resources."
 msgstr ""
 
-#: app/controllers/dom_servis/dispatch/jobs_controller.rb:220
-msgid "Address to be confirmed"
-msgstr ""
-
 #: app/assets/javascripts/app/controllers/_default_navbar.coffee:13
 #: app/assets/javascripts/app/views/dom_servis_dispatch/admin.jst.eco:140
 #: db/seeds/roles.rb:5
@@ -7986,10 +7982,6 @@ msgstr ""
 msgid "Gateway"
 msgstr ""
 
-#: app/controllers/dom_servis/dispatch/jobs_controller.rb:374
-msgid "General Service"
-msgstr ""
-
 #: app/assets/javascripts/app/controllers/ticket_zoom.coffee:136
 #: app/assets/javascripts/app/lib/app_post/ajax.coffee:91
 msgid "General communication error, maybe internet is not available!"
@@ -13650,10 +13642,6 @@ msgstr ""
 
 #: app/controllers/dom_servis/push_subscriptions_controller.rb:88
 msgid "Push subscription p256dh key is required."
-msgstr ""
-
-#: app/assets/javascripts/app/controllers/dom_servis/dispatch_board.coffee:2516
-msgid "Push-уведомления не настроены администратором (нет VAPID ключа)."
 msgstr ""
 
 #: app/assets/javascripts/app/views/maintenance.jst.eco:27

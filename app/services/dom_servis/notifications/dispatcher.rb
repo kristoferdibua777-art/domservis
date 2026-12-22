@@ -70,6 +70,24 @@ class DomServis::Notifications::Dispatcher
     User.joins(:roles).where(roles: { id: role_ids }, users: { active: true }).distinct
   end
 
+  # Who is told that a job has just appeared on the stand: the masters it
+  # fits (directions and areas, see DomServis::MasterRate.fitting) and the
+  # dispatchers and admins who run the stand. Whoever entered the job on the
+  # board already knows about it. A job from a request source only has a
+  # stand-in creator, so nobody is left out there.
+  def self.recipients_for_new_pool_job(job)
+    staff      = recipients_for_permissions('dom_servis.dispatcher', 'dom_servis.admin').to_a
+    recipients = User.where(id: (staff + masters_for_job(job)).map(&:id).uniq)
+    return recipients if job.request_source_id.present?
+
+    recipients.where.not(id: job.created_by_id)
+  end
+
+  # The masters a job fits, or all masters when it fits nobody.
+  def self.masters_for_job(job)
+    DomServis::MasterRate.fitting(job, recipients_for_permissions('dom_servis.master').to_a)
+  end
+
   private
 
   def deliver_in_app(user)
@@ -113,7 +131,7 @@ class DomServis::Notifications::Dispatcher
   def push_title
     case event_type
     when :new_pool_job, :job_released
-      'Новая заявка в пуле'
+      'Новая заявка на стенде'
     when :assigned_to_you
       'Вам назначена заявка'
     when :job_unclaimed

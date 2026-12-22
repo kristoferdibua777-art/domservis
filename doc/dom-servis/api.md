@@ -38,14 +38,16 @@
 | POST | /jobs | Создание |
 | PUT/PATCH | /jobs/:id | Generic update, без смены исполнителя |
 | DELETE | /jobs/:id | Удаление |
-| POST | /jobs/parse_input | Черновик из текста по ключевым словам |
+| POST | /jobs/parse_input | Черновик формы из вставленного текста клиента с проверками; заявку не создаёт (диспетчер, администратор) |
 | POST | /jobs/:id/take | Взять |
 | POST | /jobs/:id/assign | Назначить активного мастера |
 | POST | /jobs/:id/release | Вернуть в pool |
-| POST | /jobs/:id/status | Изменить статус |
+| POST | /jobs/:id/status | Изменить статус; done — только с полным отчётом мастера (422 со списком недостающего) |
 | POST | /jobs/:id/move_day | Изменить день |
 | POST | /jobs/:id/change_priority | Изменить приоритет |
 | POST | /jobs/:id/resync_ticket | Повторить синхронизацию backing ticket (диспетчер, администратор); 422, если снова не удалось |
+| GET | /jobs/:id/report | Отчёт мастера: report (null, если нет), status, can_edit, can_finish, evidence, rates, payment_methods |
+| PUT | /jobs/:id/report | Сохранить отчёт: items (price_item_id, kind work/part, name, quantity, unit, price, bought_by_master), work_summary, recommendations, payment_method, amount_paid; finish=true — сразу перевести в done (из taken — через in_progress) |
 | GET | /jobs/:job_id/events | История |
 | GET/POST | /jobs/:job_id/attachments | Список / добавление файла |
 | GET/DELETE | /jobs/:job_id/attachments/:id | Чтение / удаление файла |
@@ -75,7 +77,8 @@
 ```
 
 Дату и контакты заменить в тесте; произвольные новые work_tags backend не принимает.
-Названия тегов должны существовать в общем словаре Zammad.
+Тег должен быть в справочнике тегов работ (DomServis::WorkTagCatalog) или в общем словаре Zammad.
+Тег справочника, которого ещё нет в Zammad, создаётся при первом использовании в тикете.
 
 Поля ручного расписания используют единый backend-контракт: visit_date — реальная дата строго
 в формате YYYY-MM-DD, visit_time — необязательное время HH:MM или окно HH:MM-HH:MM, а visit_day
@@ -128,14 +131,50 @@ event_type, actor_user_id, actor_name (имя автора), meta, created_at.
 Удаление заявки сохраняет историю: последним пишется deleted, события отвязываются от заявки
 (dispatch_job_id = null) и хранят её код в job_code.
 
+### Черновик из текста клиента
+
+POST /jobs/parse_input принимает `{ "input": "<текст>" }` — сообщение клиента, скопированное
+из WhatsApp, Telegram, Авито, СМС или почты, можно несколько подряд; не длиннее 6000 символов.
+Текст разбирают правила [TextParser](../../app/services/dom_servis/intake/text_parser.rb), а если
+администратор включил ИИ (GigaChat Сбера, YandexGPT или модель через Cloud.ru), ещё и модель.
+YandexGPT получает поля ответа JSON-схемой (если схема не принята — просит простой JSON-объект), запросы идут
+с x-data-logging-enabled: false, чтобы Яндекс не хранил сообщения клиентов.
+Значение от модели берётся, только если оно есть в тексте: цифры телефона и адреса, слова адреса, имя
+([TextDraft](../../app/services/dom_servis/intake/text_draft.rb)).
+Приоритет берётся наибольший из найденных правилами и моделью. Если модель не ответила, черновик
+собирают одни правила, а в проверках появляется предупреждение.
+Описание по правилам — слова клиента без его телефона, имени, адреса, приветствий и подписи;
+другие номера остаются в описании («если не возьму — звоните мужу 8…»). Город в адресе приводится
+к обычной форме («в Гурьевске» → «Гурьевск»). Если имя или адрес не найдены уверенно, поле остаётся пустым,
+а в проверках появляется пункт «уточнить».
+
+Ответ:
+
+| Поле | Содержимое |
+| --- | --- |
+| draft | найденные поля формы: client_phone, client_name, address, service_type, priority, visit_date, visit_day, visit_time, description, comment (исходный текст, когда описание отличается от него) |
+| filled | имена полей в draft |
+| phones | все найденные в тексте номера, нормализованные |
+| checks | список { level: ok / info / warning / error, field, text }: нет телефона, адреса или имени, несколько номеров, клиент есть в базе или новый, другое имя в базе, номер у нескольких клиентов, прошлый адрес, открытые заявки клиента, что уточнить |
+| client | { name, jobs_count, last_address } клиента с этим номером или null |
+| ai | { enabled, used, model, error } |
+
+Доска заполняет только поля, которые диспетчер ещё не менял. Создаёт заявку человек обычным POST /jobs.
+
 ## Политика, теги и источники
 
 | Метод | Путь | Назначение |
 | --- | --- | --- |
-| GET | /api/v1/dom_servis/dispatch/policy | Эффективные правила текущего пользователя; администратору ещё history_export_due |
+| GET | /api/v1/dom_servis/dispatch/policy | Эффективные правила текущего пользователя и master_profile (directions, areas); администратору ещё history_export_due |
 | GET/PUT/PATCH | /api/v1/dom_servis/dispatch/admin_policy | Чтение / сохранение административной политики |
 | POST | /api/v1/dom_servis/dispatch/admin_policy/reset | Сброс политики |
-| GET | /api/v1/dom_servis/dispatch/tags | Общий словарь и использование тегов |
+| GET | /api/v1/dom_servis/dispatch/price_list | Прайс для отчёта: items, kinds, directions; не администратору — только активные строки |
+| PUT | /api/v1/dom_servis/dispatch/price_list | Администратор: заменить прайс (строка с id меняется, без id — добавляется, отсутствующая удаляется) |
+| GET | /api/v1/dom_servis/dispatch/report_export | Администратор: .xlsx за период — from, to (ГГГГ-ММ-ДД, не больше 366 дней), date_field created/completed, master_id |
+| GET/PUT | /api/v1/dom_servis/dispatch/finance_rates | Администратор: masters (user_id, work_percent, directions, areas) и partners (organization_id, percent, base works/total); в ответе ещё списки directions и areas |
+| GET | /api/v1/dom_servis/dispatch/tags | Теги справочника работ по порядку, затем остальные теги Zammad: tags (name, group, dispatch_count, ticket_count) и groups (key, label) |
+| GET/PUT | /api/v1/dom_servis/dispatch/ai_settings | Администратор: ИИ для разбора текста — enabled, provider (gigachat — GigaChat API Сбера; yandex — YandexGPT в Yandex AI Studio, API-ключ сервисного аккаунта и folder_id; chat_completions — Cloud.ru Foundation Models или другой API как у OpenAI), scope, model, base_url, folder_id, auth_key_set; новый auth_key или clear_auth_key в PUT, сам ключ не возвращается |
+| POST | /api/v1/dom_servis/dispatch/ai_settings/check | Администратор: список моделей и пробный разбор образца — { ok, models, model_available, sample } или { ok: false, error } |
 | GET | /api/v1/dom_servis/dispatch/history_exports | Администратор: число событий истории, пора ли выгружать (due), последняя выгрузка |
 | POST | /api/v1/dom_servis/dispatch/history_exports | Администратор: новая выгрузка всех событий до текущего последнего |
 | GET | /api/v1/dom_servis/dispatch/history_exports/:id/download | Администратор: файл выгрузки (.xlsx) |

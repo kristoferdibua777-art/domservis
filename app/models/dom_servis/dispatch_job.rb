@@ -42,6 +42,10 @@ class DomServis::DispatchJob < ApplicationModel
            class_name: 'DomServis::DispatchEvent',
            inverse_of: :dispatch_job,
            dependent:  :nullify
+  has_one :report,
+          class_name: 'DomServis::DispatchReport',
+          inverse_of: :dispatch_job,
+          dependent:  :destroy
 
   validates :status, inclusion: { in: STATUSES }
   validates :priority, inclusion: { in: PRIORITIES }
@@ -102,7 +106,7 @@ class DomServis::DispatchJob < ApplicationModel
   def attributes_with_association_ids
     super.merge(
       ticket_number:                 ticket&.number,
-      request_source_label:          request_source&.display_name,
+      request_source_label:          source == 'manual' ? request_source&.name : request_source&.display_name,
       request_source_partner_key:    request_source&.partner_key,
       request_source_transport_kind: request_source&.transport_kind,
     ).compact
@@ -158,13 +162,10 @@ class DomServis::DispatchJob < ApplicationModel
   def notify_recipients_on_create
     return if status != 'pool'
 
-    recipients = DomServis::Notifications::Dispatcher
-      .recipients_for_permissions('dom_servis.master')
-
     DomServis::Notifications::Dispatcher.new(
       job:        self,
       event_type: :new_pool_job,
-      recipients: recipients,
+      recipients: DomServis::Notifications::Dispatcher.recipients_for_new_pool_job(self),
       actor:      created_by,
     ).deliver
 
@@ -186,8 +187,7 @@ class DomServis::DispatchJob < ApplicationModel
     return if status != 'pool' || saved_change_to_status.blank?
     return if saved_change_to_status[1] != 'pool'
 
-    recipients = DomServis::Notifications::Dispatcher
-      .recipients_for_permissions('dom_servis.master')
+    recipients = DomServis::Notifications::Dispatcher.masters_for_job(self)
 
     DomServis::Notifications::Dispatcher.new(
       job:        self,
