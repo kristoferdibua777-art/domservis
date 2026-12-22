@@ -48,8 +48,20 @@ Every request source also exposes `client_form_url`
 - Unlike the embed, it fills `service_type`, `address`, `description` and `comment` with the customer's answers;
   the model is appended to the service type, "Срочно — нужен мастер сегодня" sets priority `high`, an empty
   address and the visit time become "Уточнить у клиента".
+- A link may preselect the service: `&service=<id>` (`boiler`, `heater`, `plumb`, `electric`, `appliance`, `other`,
+  the `CATS` ids in the page) opens step 2 with that service, and `&issue=<option>` also ticks one of its quick
+  options, written exactly as the page shows it. Unknown values are ignored. The company site's service cards use
+  these links.
 - For a source used only through this link, leave `allowed_domains` empty: the page reports our domain as its origin,
   so the source card offers the link only when no partner domains are set.
+- The page follows the СВИБ Дом Сервис brand book v1.0: Montserrat, blue header with the white logo, brand service
+  icons, contacts on a navy plate. Its files live in `public/assets/form/svib/`: the logo, favicons, icons and
+  Montserrat 400–800 as WOFF2 cut to Latin and Cyrillic (SIL OFL, `fonts/OFL.txt`), all served from our domain.
+  The water heater icon is drawn for this page by the brand book icon rules; the book itself has none.
+- nginx caches everything under `/assets/` for years except the `dom-servis-*.html` pages, so a changed file in
+  `svib/` needs a new `?v=` in the page that references it.
+- The `v` parameter of the generated link only follows the release and the source's last change; the page itself is
+  never cached, so a link printed or placed in a social profile can leave `v` out and stay the same across releases.
 
 ## Runtime flow
 
@@ -73,6 +85,19 @@ Every request source also exposes `client_form_url`
   `request_source_origin` against the allowed-domain list.
 - The bridge promotes the ticket into a `DispatchJob`.
 - The job stores `request_source_id`, `organization_id`, and the intake metadata needed for reporting.
+
+## Manual jobs from the dispatch board
+
+To pin a dispatch account to a partner, set
+`DOM_SERVIS_BOARD_PARTNER_<user ID>=<partner key>:<organization ID>`
+in the environment of the Rails process serving the dispatch API. Use an
+active request source and an active organization. The organization ID here
+is for manual board jobs. Public forms continue to use the organization
+configured on their own request source.
+
+The form shows the configured organization, and the server applies the
+binding from the authenticated account when creating the job. Accounts
+without a binding can continue choosing the organization in the form.
 
 ## Legacy compatibility
 

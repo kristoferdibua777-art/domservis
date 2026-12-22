@@ -950,6 +950,50 @@
   gap: 10px;
 }
 
+.dom-servis-dispatch-card__received,
+.dom-servis-dispatch-drawer__received {
+  color: #9da8bb;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.dom-servis-dispatch-drawer__received {
+  margin-top: 4px;
+}
+
+/* A tap dials the number; on a computer a click selects it whole. */
+.dom-servis-dispatch-phone {
+  color: #8bc0ff;
+  font-weight: 700;
+  text-decoration: none;
+  -webkit-user-select: all;
+  user-select: all;
+  white-space: nowrap;
+}
+
+.dom-servis-dispatch-phone:hover,
+.dom-servis-dispatch-phone:focus {
+  color: #b5d8ff;
+  text-decoration: underline;
+}
+
+.dom-servis-dispatch-phone-copy {
+  background: transparent;
+  border: 1px solid rgba(92, 101, 123, 0.75);
+  border-radius: 999px;
+  color: #c9cfd8;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+  min-height: 28px;
+  padding: 4px 12px;
+}
+
+.dom-servis-dispatch-drawer__item-value .dom-servis-dispatch-phone-copy {
+  margin-left: 10px;
+}
+
 .dom-servis-dispatch-card__summary {
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(83, 90, 106, 0.36);
@@ -996,6 +1040,7 @@
 }
 
 .dom-servis-dispatch-drawer__quick-meta {
+  align-items: center;
   color: #a9b6c9;
   display: flex;
   flex-wrap: wrap;
@@ -1496,6 +1541,51 @@ summary.dom-servis-dispatch-drawer__history-row {
   padding: 22px 24px;
 }
 
+.dom-servis-dispatch-admin__export-fields {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+
+.dom-servis-dispatch-admin__table-wrap {
+  margin-bottom: 16px;
+  overflow-x: auto;
+}
+
+.dom-servis-dispatch-admin__table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.dom-servis-dispatch-admin__table th,
+.dom-servis-dispatch-admin__table td {
+  border-bottom: 1px solid rgba(84, 93, 116, 0.35);
+  padding: 6px 8px;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.dom-servis-dispatch-admin__table th {
+  color: #9eabba;
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.dom-servis-dispatch-admin__check {
+  align-items: center;
+  display: flex;
+  font-weight: normal;
+  gap: 6px;
+  margin: 0 0 4px;
+  white-space: nowrap;
+}
+
+.dom-servis-dispatch-admin__table .form-control {
+  min-width: 80px;
+}
+
 .dom-servis-dispatch-admin__settings-card {
   background: rgba(27, 31, 40, 0.82);
   border: 1px solid rgba(79, 86, 104, 0.5);
@@ -1776,6 +1866,118 @@ summary.dom-servis-dispatch-drawer__history-row {
   margin-top: 8px;
 }
 
+/* Client message pasted into the new job form. */
+.dom-servis-dispatch-intake {
+  background: rgba(47, 111, 208, 0.12);
+  border: 1px dashed rgba(110, 160, 235, 0.55);
+  border-radius: 14px;
+  margin-bottom: 20px;
+  padding: 14px;
+}
+
+.dom-servis-dispatch-intake .form-group {
+  margin-bottom: 10px;
+}
+
+.dom-servis-dispatch-intake textarea {
+  min-height: 96px;
+  resize: vertical;
+}
+
+.dom-servis-dispatch-intake__head {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.dom-servis-dispatch-intake__head label {
+  margin-bottom: 0;
+}
+
+.dom-servis-dispatch-intake__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Zammad's `.btn + .btn` margin pushed the second button sideways when the
+   buttons wrapped on a phone; the gap spaces them. */
+.dom-servis-dispatch-intake__actions .btn {
+  margin: 0;
+}
+
+.dom-servis-dispatch-intake__status {
+  color: #c9d6ea;
+  font-size: 13px;
+  line-height: 1.5;
+  margin-top: 10px;
+}
+
+.dom-servis-dispatch-intake__checks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+}
+
+.dom-servis-dispatch-intake__check {
+  align-items: flex-start;
+  color: #dfe5ee;
+  display: flex;
+  font-size: 13px;
+  gap: 8px;
+  line-height: 1.45;
+}
+
+.dom-servis-dispatch-intake__check-mark {
+  border-radius: 50%;
+  flex: 0 0 18px;
+  font-size: 11px;
+  font-weight: 800;
+  height: 18px;
+  line-height: 18px;
+  text-align: center;
+}
+
+.dom-servis-dispatch-intake__check.is-ok .dom-servis-dispatch-intake__check-mark {
+  background: rgba(64, 170, 110, 0.25);
+  color: #7fd8a4;
+}
+
+.dom-servis-dispatch-intake__check.is-info .dom-servis-dispatch-intake__check-mark {
+  background: rgba(110, 160, 235, 0.25);
+  color: #a9c8f5;
+}
+
+.dom-servis-dispatch-intake__check.is-warning .dom-servis-dispatch-intake__check-mark {
+  background: rgba(230, 170, 60, 0.25);
+  color: #f0c88a;
+}
+
+.dom-servis-dispatch-intake__check.is-error .dom-servis-dispatch-intake__check-mark {
+  background: rgba(220, 80, 80, 0.25);
+  color: #f3a0a0;
+}
+
+.dom-servis-dispatch-intake__check.is-error {
+  color: #f6c4c4;
+}
+
+.dom-servis-dispatch-intake__last-address {
+  margin-top: 8px;
+  text-align: left;
+  white-space: normal;
+}
+
+.dom-servis-dispatch-modal .form-control.is-from-text {
+  border-color: rgba(110, 160, 235, 0.9);
+  box-shadow: 0 0 0 2px rgba(110, 160, 235, 0.22);
+}
+
 .dom-servis-dispatch-modal__attachment-toolbar {
   align-items: center;
   display: grid;
@@ -1902,14 +2104,50 @@ summary.dom-servis-dispatch-drawer__history-row {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* On a phone the new job form takes the whole screen. 100vh reaches behind
+     the browser's address bar and hid the publish button; 100dvh is the
+     visible height. The subtitle and the footer hint gave up a third of the
+     screen, so the pasted text and the fields it filled get it instead. */
   .dom-servis-dispatch-modal__dialog {
-    max-height: calc(100vh - 20px);
-    margin: 10px auto;
-    width: calc(100vw - 20px);
+    border-radius: 0;
+    border-width: 0;
+    height: 100vh;
+    height: 100dvh;
+    margin: 0;
+    max-height: none;
+    width: 100%;
+  }
+
+  .dom-servis-dispatch-modal__header,
+  .dom-servis-dispatch-modal__footer {
+    padding: 12px 16px;
+  }
+
+  .dom-servis-dispatch-modal__header p,
+  .dom-servis-dispatch-modal__hint {
+    display: none;
+  }
+
+  .dom-servis-dispatch-modal__body {
+    padding: 16px;
   }
 
   .dom-servis-dispatch-modal__footer-actions {
     width: 100%;
+  }
+
+  .dom-servis-dispatch-modal__footer-actions .btn {
+    flex: 1 1 auto;
+    margin: 0;
+  }
+
+  .dom-servis-dispatch-intake {
+    margin-bottom: 16px;
+    padding: 12px;
+  }
+
+  .dom-servis-dispatch-intake__actions .btn {
+    flex: 1 1 auto;
   }
 
   .dom-servis-dispatch-drawer__attachment-item {
@@ -1940,9 +2178,164 @@ summary.dom-servis-dispatch-drawer__history-row {
   cursor: pointer;
 }
 
+.dom-servis-dispatch-card__tag--fit {
+  background: rgba(93, 210, 179, 0.16);
+  border-color: rgba(93, 210, 179, 0.5);
+  color: #9ff0d8;
+}
+
 .dom-servis-dispatch-card__tag.is-active {
   background: linear-gradient(135deg, #5dd2b3, #328ecf);
   color: #08131f;
+}
+
+/* Master report form and its summary in the job card. */
+.dom-servis-dispatch-report__section + .dom-servis-dispatch-report__section {
+  border-top: 1px solid rgba(84, 93, 116, 0.35);
+  margin-top: 18px;
+  padding-top: 18px;
+}
+
+.dom-servis-dispatch-report__title {
+  color: #f3f6fb;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  margin-bottom: 10px;
+  text-transform: uppercase;
+}
+
+.dom-servis-dispatch-report__item {
+  background: rgba(23, 27, 36, 0.68);
+  border: 1px solid rgba(84, 93, 116, 0.55);
+  border-radius: 14px;
+  margin-bottom: 10px;
+  padding: 10px 12px;
+}
+
+.dom-servis-dispatch-report__item--part {
+  border-color: rgba(77, 196, 255, 0.35);
+}
+
+.dom-servis-dispatch-report__item-head {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+.dom-servis-dispatch-report__item-head .form-control {
+  flex: 1 1 auto;
+}
+
+.dom-servis-dispatch-report__kind {
+  color: #9eabba;
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.dom-servis-dispatch-report__item-numbers {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-top: 8px;
+}
+
+.dom-servis-dispatch-report__item-numbers label,
+.dom-servis-dispatch-report__line-amount {
+  color: #9eabba;
+  display: flex;
+  flex-direction: column;
+  font-size: 11px;
+  gap: 4px;
+  margin: 0;
+}
+
+.dom-servis-dispatch-report__line-amount strong {
+  color: #f5f7fa;
+  font-size: 15px;
+  padding-top: 8px;
+}
+
+.dom-servis-dispatch-report__hint {
+  color: #9eabba;
+  font-size: 12px;
+  line-height: 1.5;
+  margin-top: 6px;
+}
+
+.dom-servis-dispatch-report__check {
+  align-items: center;
+  color: #dbe4f0;
+  display: flex;
+  font-size: 13px;
+  gap: 8px;
+  margin: 8px 0 0;
+}
+
+.dom-servis-dispatch-report__add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dom-servis-dispatch-report__add select {
+  flex: 1 1 220px;
+}
+
+.dom-servis-dispatch-report__sum {
+  color: #c9cfd8;
+  display: flex;
+  font-size: 14px;
+  justify-content: space-between;
+  padding: 4px 0;
+}
+
+.dom-servis-dispatch-report__sum strong {
+  color: #f5f7fa;
+}
+
+.dom-servis-dispatch-report__sum--strong {
+  border-top: 1px dashed rgba(84, 93, 116, 0.55);
+  font-weight: 800;
+}
+
+.dom-servis-dispatch-report__missing {
+  background: rgba(255, 176, 32, 0.08);
+  border: 1px solid rgba(255, 176, 32, 0.4);
+  border-radius: 14px;
+  margin-top: 18px;
+  padding: 12px 14px;
+}
+
+.dom-servis-dispatch-report__missing.is-hidden {
+  display: none;
+}
+
+.dom-servis-dispatch-report__missing ul,
+.dom-servis-dispatch-report__lines {
+  color: #f0d8a8;
+  font-size: 13px;
+  margin: 0;
+  padding-left: 18px;
+}
+
+.dom-servis-dispatch-report__lines {
+  color: #dbe4f0;
+  margin-bottom: 8px;
+}
+
+.dom-servis-dispatch-report__line {
+  color: #c9cfd8;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+@media (max-width: 767px) {
+  .dom-servis-dispatch-report__item-numbers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .dom-servis-dispatch-tag-selector {
@@ -1974,6 +2367,32 @@ summary.dom-servis-dispatch-drawer__history-row {
   background: linear-gradient(135deg, #6f8bff, #4dc4ff);
   border-color: transparent;
   color: #07131f;
+}
+
+.dom-servis-dispatch-tag-selector__group + .dom-servis-dispatch-tag-selector__group {
+  border-top: 1px solid rgba(84, 93, 116, 0.35);
+  margin-top: 10px;
+  padding-top: 10px;
+}
+
+.dom-servis-dispatch-tag-selector__group-title {
+  color: #9eabba;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  margin-bottom: 8px;
+  text-transform: uppercase;
+}
+
+.dom-servis-dispatch-tag-selector__group:not([open])
+  .dom-servis-dispatch-tag-selector__group-title {
+  margin-bottom: 0;
+}
+
+.dom-servis-dispatch-tag-selector__group-count {
+  color: #4dc4ff;
+  margin-left: 4px;
 }
 
 .dom-servis-dispatch-tag-selector__empty {
@@ -2107,6 +2526,31 @@ summary.dom-servis-dispatch-drawer__history-row {
   .dom-servis-dispatch-board__shell.is-mobile {
     min-width: 0;
     padding: 14px 14px 28px;
+  }
+
+  /* The hero with «Новая заявка» is hidden on a phone, so a phone had no way
+     to open the new job form. The button stays at the bottom in thumb reach,
+     above the home indicator; the shell leaves room for it under the cards. */
+  .dom-servis-dispatch-board__shell.is-mobile.has-mobile-create {
+    padding-bottom: calc(96px + env(safe-area-inset-bottom));
+  }
+
+  .dom-servis-dispatch-board__mobile-create {
+    background: linear-gradient(180deg, rgba(24, 28, 38, 0), rgba(24, 28, 38, 0.96) 40%);
+    bottom: 0;
+    left: 0;
+    padding: 20px 16px calc(12px + env(safe-area-inset-bottom));
+    pointer-events: none;
+    position: fixed;
+    right: 0;
+    z-index: 30;
+  }
+
+  .dom-servis-dispatch-board__mobile-create .btn {
+    font-size: 16px;
+    min-height: 52px;
+    pointer-events: auto;
+    width: 100%;
   }
 
   .dom-servis-dispatch-board__shell.is-mobile .dom-servis-dispatch-board__mobile-shell {

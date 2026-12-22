@@ -98,6 +98,23 @@ RSpec.describe 'DomServis::Dispatch::JobsController', authenticated_as: :admin, 
     post "/api/v1/dom_servis/dispatch/jobs/#{dispatch_job.id}/status", params: { status: status }, as: :json
   end
 
+  # A report the job can be finished with: a work with its price, the
+  # payment, the texts and a photo among the job attachments.
+  def create_complete_report(dispatch_job)
+    Store.create!(
+      object:        'DomServis::DispatchJob',
+      o_id:          dispatch_job.id,
+      data:          'photo',
+      filename:      'photo.jpg',
+      preferences:   { 'Content-Type' => 'image/jpeg', 'dom_servis_kind' => 'diagnostic_photo' },
+      created_by_id: 1,
+    )
+    report = dispatch_job.build_report(master: dispatch_job.assignee, work_summary: 'Заменил термопару', recommendations: 'ТО через год', payment_method: 'cash', amount_paid: 1500)
+    report.items.build(kind: 'work', name: 'Замена термопары', quantity: 1, unit: 'шт', price: 1500)
+    report.save!
+    report
+  end
+
   describe 'POST /api/v1/dom_servis/dispatch/jobs', authenticated_as: :dispatcher_user do
     let(:create_params) do
       {
@@ -118,7 +135,52 @@ RSpec.describe 'DomServis::Dispatch::JobsController', authenticated_as: :admin, 
 
       created_job = DomServis::DispatchJob.find(json_response['id'])
       expect(created_job).to have_attributes(status: 'pool', assignee_id: nil)
+      expect(created_job.request_source).to be_nil
       expect(created_job.events.pluck(:event_type)).to include('created', 'published')
+    end
+
+    context 'when the dispatcher has a board partner' do
+      let(:partner_organization) { create(:organization, name: 'ZIPКОТЛЫ39') }
+      let(:form_organization)    { create(:organization, name: 'SVIB Service') }
+      let!(:request_source) do
+        DomServis::RequestSource.create!(
+          name:           'ZIPКОТЛЫ39',
+          partner_key:    'zipkotly39',
+          organization:   form_organization,
+          transport_kind: 'zammad_form',
+          status:         'active',
+        )
+      end
+      let(:partner_configuration) { "zipkotly39:#{partner_organization.id}" }
+
+      before do
+        allow(ENV).to receive(:[]).and_call_original
+        allow(ENV).to receive(:[]).with("DOM_SERVIS_BOARD_PARTNER_#{dispatcher_user.id}").and_return(partner_configuration)
+      end
+
+      it 'uses the authenticated dispatcher to attribute the job', :aggregate_failures do
+        instagram = create(:organization, name: 'Instagram')
+
+        post '/api/v1/dom_servis/dispatch/jobs', params: create_params.merge(organization_id: instagram.id, source: 'form'), as: :json
+
+        expect(response).to have_http_status(:created)
+        expect(json_response).to include('request_source_label' => 'ZIPКОТЛЫ39', 'request_source_partner_key' => 'zipkotly39')
+        expect(DomServis::DispatchJob.find(json_response['id'])).to have_attributes(
+          created_by_id:     dispatcher_user.id,
+          organization_id:   partner_organization.id,
+          request_source_id: request_source.id,
+          source:            'manual',
+        )
+      end
+
+      context 'when the configured organization is missing' do
+        let(:partner_configuration) { 'zipkotly39:invalid-organization' }
+
+        it 'rejects the job instead of recording an incorrect partner', :aggregate_failures do
+          expect { post '/api/v1/dom_servis/dispatch/jobs', params: create_params, as: :json }.not_to change(DomServis::DispatchJob, :count)
+          expect(response).to have_http_status(:unprocessable_entity)
+        end
+      end
     end
 
     it 'rejects a master passed on create', :aggregate_failures do
@@ -136,6 +198,33 @@ RSpec.describe 'DomServis::Dispatch::JobsController', authenticated_as: :admin, 
     it 'rejects lifecycle timestamps on create', :aggregate_failures do
       expect { post '/api/v1/dom_servis/dispatch/jobs', params: create_params.merge(taken_at: '2026-03-23T10:00:00Z'), as: :json }.not_to change(DomServis::DispatchJob, :count)
       expect(response).to have_http_status(:unprocessable_entity)
+    end
+  end
+
+  describe 'POST /api/v1/dom_servis/dispatch/jobs/parse_input', authenticated_as: :dispatcher_user do
+    it 'returns a checked draft of a pasted client message without saving a job', :aggregate_failures do
+      expect { post '/api/v1/dom_servis/dispatch/jobs/parse_input', params: { input: 'Котёл не греет, ул. Ленина 5, тел 89001234567' }, as: :json }.not_to change(DomServis::DispatchJob, :count)
+
+      expect(response).to have_http_status(:ok)
+      expect(json_response['draft']).to include('client_phone' => '+79001234567', 'address' => 'ул. Ленина 5', 'service_type' => 'Газовый котёл: Не греет')
+      expect(json_response['checks']).to be_an(Array)
+      expect(json_response['ai']).to include('enabled' => false)
+    end
+
+    it 'rejects an empty or too long text', :aggregate_failures do
+      post '/api/v1/dom_servis/dispatch/jobs/parse_input', params: { input: '  ' }, as: :json
+      expect(response).to have_http_status(:unprocessable_entity)
+
+      post '/api/v1/dom_servis/dispatch/jobs/parse_input', params: { input: 'а' * (DomServis::Intake::TextDraft::MAX_LENGTH + 1) }, as: :json
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+
+    context 'when logged in as a master', authenticated_as: -> { master_user } do
+      it 'does not read the text' do
+        post '/api/v1/dom_servis/dispatch/jobs/parse_input', params: { input: 'Котёл не греет' }, as: :json
+
+        expect(response).to have_http_status(:forbidden)
+      end
     end
   end
 
@@ -560,13 +649,24 @@ RSpec.describe 'DomServis::Dispatch::JobsController', authenticated_as: :admin, 
     end
 
     context 'when logged in as a master', authenticated_as: -> { master_user } do
-      it 'finishes the own job once it is in progress', :aggregate_failures do
+      it 'finishes the own job once it is in progress and reported', :aggregate_failures do
         own_job = create_dispatch_job(status: 'in_progress', assignee: master_user)
+        create_complete_report(own_job)
 
         post_status(own_job, 'done')
 
         expect(response).to have_http_status(:ok)
         expect(own_job.reload).to have_attributes(status: 'done', completed_at: be_present)
+      end
+
+      it 'does not finish the own job without a complete report', :aggregate_failures do
+        own_job = create_dispatch_job(status: 'in_progress', assignee: master_user)
+
+        post_status(own_job, 'done')
+
+        expect(response).to have_http_status(:unprocessable_entity)
+        expect(json_response['error']).to include('без отчёта мастера')
+        expect(own_job.reload.status).to eq('in_progress')
       end
 
       it 'does not finish a job that was never started', :aggregate_failures do

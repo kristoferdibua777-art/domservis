@@ -97,6 +97,295 @@
     <section class="dom-servis-dispatch-admin__section">
       <div class="dom-servis-dispatch-admin__section-head">
         <div>
+          <h2>Прайс для отчётов мастеров</h2>
+          <p>Мастер выбирает работы и запчасти из прайса, цена подставляется сама и её можно изменить в отчёте — изменённая цена видна в отчёте и в выгрузке. Направление ограничивает строку заявками с таким тегом; без направления строка общая.</p>
+        </div>
+      </div>
+
+      <div class="dom-servis-dispatch-admin__settings-card">
+        <% if !@finance.priceLoaded: %>
+          <p class="dom-servis-dispatch-admin__setting-hint">Загрузка прайса…</p>
+        <% else: %>
+          <% if @finance.items.length < 1: %>
+            <p class="dom-servis-dispatch-admin__setting-hint">Прайс пуст. Добавьте строки или типовые позиции и укажите цены.</p>
+          <% else: %>
+            <div class="dom-servis-dispatch-admin__table-wrap">
+              <table class="dom-servis-dispatch-admin__table">
+                <thead>
+                  <tr>
+                    <th>Наименование</th>
+                    <th>Тип</th>
+                    <th>Направление</th>
+                    <th>Ед.</th>
+                    <th>Цена, ₽</th>
+                    <th>Активна</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <% for item in @finance.items: %>
+                    <tr>
+                      <td><input class="form-control js-price-field" data-index="<%= item.index %>" data-field="name" type="text" value="<%= item.name %>"></td>
+                      <td>
+                        <select class="form-control js-price-field" data-index="<%= item.index %>" data-field="kind">
+                          <% for kind in @finance.kinds: %>
+                            <option value="<%= kind.id %>"<%= ' selected' if item.kind is kind.id %>><%= kind.label %></option>
+                          <% end %>
+                        </select>
+                      </td>
+                      <td>
+                        <select class="form-control js-price-field" data-index="<%= item.index %>" data-field="direction">
+                          <option value="">Все направления</option>
+                          <% for direction in @finance.directions: %>
+                            <option value="<%= direction %>"<%= ' selected' if item.direction is direction %>><%= direction %></option>
+                          <% end %>
+                        </select>
+                      </td>
+                      <td><input class="form-control js-price-field" data-index="<%= item.index %>" data-field="unit" type="text" value="<%= item.unit %>"></td>
+                      <td><input class="form-control js-price-field" data-index="<%= item.index %>" data-field="price" type="text" inputmode="decimal" value="<%= item.price %>"></td>
+                      <td><input class="js-price-field" data-index="<%= item.index %>" data-field="active" type="checkbox"<%= ' checked' if item.active %>></td>
+                      <td><button class="btn btn--text js-price-remove" data-index="<%= item.index %>" aria-label="Убрать строку">✕</button></td>
+                    </tr>
+                  <% end %>
+                </tbody>
+              </table>
+            </div>
+          <% end %>
+
+          <div class="dom-servis-dispatch-admin__actions">
+            <button class="btn js-price-add">Добавить строку</button>
+            <button class="btn js-price-template">Добавить типовые позиции</button>
+            <button class="btn btn--primary js-price-save"<%= ' disabled' if @finance.busy %>>Сохранить прайс</button>
+          </div>
+        <% end %>
+      </div>
+    </section>
+
+    <section class="dom-servis-dispatch-admin__section">
+      <div class="dom-servis-dispatch-admin__section-head">
+        <div>
+          <h2>Мастера и партнёры: проценты, направления, районы</h2>
+          <p>Мастер получает свой процент от суммы работ, запчасти, которые он купил, возвращаются ему полностью. Партнёр (организация заявки) получает процент от работ или от всей суммы. Отчёты незакрытых заявок пересчитываются по текущим процентам, закрытые сохраняют свои. О новой заявке и о возврате на стенд мастеру приходит уведомление, только если заявка подходит по направлению и району; без отметок — обо всех заявках. Если не подошёл никто, уведомление получают все мастера.</p>
+        </div>
+      </div>
+
+      <div class="dom-servis-dispatch-admin__settings-card">
+        <% if !@finance.ratesLoaded: %>
+          <p class="dom-servis-dispatch-admin__setting-hint">Загрузка процентов…</p>
+        <% else: %>
+          <div class="dom-servis-dispatch-admin__table-wrap">
+            <table class="dom-servis-dispatch-admin__table">
+              <thead>
+                <tr><th>Мастер</th><th>Процент от работ</th><th>Направления</th><th>Районы</th></tr>
+              </thead>
+              <tbody>
+                <% for row in @finance.masters: %>
+                  <tr>
+                    <td><%= row.name %></td>
+                    <td><input class="form-control js-rate-field" data-type="master" data-index="<%= row.index %>" data-field="work_percent" type="text" inputmode="decimal" value="<%= row.work_percent %>"></td>
+                    <td>
+                      <% for direction in @finance.directions: %>
+                        <label class="dom-servis-dispatch-admin__check">
+                          <input class="js-rate-check" type="checkbox" data-index="<%= row.index %>" data-field="directions" data-value="<%= direction %>"<%= ' checked' if _.contains(row.directions || [], direction) %>>
+                          <span><%= direction %></span>
+                        </label>
+                      <% end %>
+                    </td>
+                    <td>
+                      <% for area in @finance.areas: %>
+                        <label class="dom-servis-dispatch-admin__check">
+                          <input class="js-rate-check" type="checkbox" data-index="<%= row.index %>" data-field="areas" data-value="<%= area %>"<%= ' checked' if _.contains(row.areas || [], area) %>>
+                          <span><%= area %></span>
+                        </label>
+                      <% end %>
+                    </td>
+                  </tr>
+                <% end %>
+                <% if @finance.masters.length < 1: %>
+                  <tr><td colspan="4">Мастеров нет — дайте сотрудникам роль Dom-Servis Master.</td></tr>
+                <% end %>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="dom-servis-dispatch-admin__table-wrap">
+            <table class="dom-servis-dispatch-admin__table">
+              <thead>
+                <tr><th>Партнёр (организация)</th><th>Процент</th><th>От чего</th></tr>
+              </thead>
+              <tbody>
+                <% for row in @finance.partners: %>
+                  <tr>
+                    <td><%= row.name %></td>
+                    <td><input class="form-control js-rate-field" data-type="partner" data-index="<%= row.index %>" data-field="percent" type="text" inputmode="decimal" value="<%= row.percent %>"></td>
+                    <td>
+                      <select class="form-control js-rate-field" data-type="partner" data-index="<%= row.index %>" data-field="base">
+                        <% for base in @finance.bases: %>
+                          <option value="<%= base.id %>"<%= ' selected' if row.base is base.id %>><%= base.label %></option>
+                        <% end %>
+                      </select>
+                    </td>
+                  </tr>
+                <% end %>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="dom-servis-dispatch-admin__actions">
+            <button class="btn btn--primary js-rates-save"<%= ' disabled' if @finance.busy %>>Сохранить проценты</button>
+          </div>
+        <% end %>
+      </div>
+    </section>
+
+    <section class="dom-servis-dispatch-admin__section">
+      <div class="dom-servis-dispatch-admin__section-head">
+        <div>
+          <h2>Таблица заявок и отчётов</h2>
+          <p>Excel за период: лист «Заявки» — все поля заявки и кратко её отчёт с суммами, оплатой и долями; «Позиции» — каждая работа и запчасть; «Мастера», «Партнёры», «Направления» — итоги калькулятора по сданным отчётам.</p>
+        </div>
+      </div>
+
+      <div class="dom-servis-dispatch-admin__settings-card">
+        <div class="dom-servis-dispatch-admin__export-fields">
+          <div class="form-group">
+            <label>С</label>
+            <input class="form-control js-report-export-field" data-field="from" type="date" value="<%= @reportExport.from %>">
+          </div>
+          <div class="form-group">
+            <label>По</label>
+            <input class="form-control js-report-export-field" data-field="to" type="date" value="<%= @reportExport.to %>">
+          </div>
+          <div class="form-group">
+            <label>Заявки</label>
+            <select class="form-control js-report-export-field" data-field="date_field">
+              <option value="created"<%= ' selected' if @reportExport.date_field is 'created' %>>созданные в эти дни</option>
+              <option value="completed"<%= ' selected' if @reportExport.date_field is 'completed' %>>выполненные в эти дни</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Мастер</label>
+            <select class="form-control js-report-export-field" data-field="master_id">
+              <option value="">Все мастера</option>
+              <% for row in @finance.masters: %>
+                <option value="<%= row.user_id %>"<%= ' selected' if "#{@reportExport.master_id}" is "#{row.user_id}" %>><%= row.name %></option>
+              <% end %>
+            </select>
+          </div>
+        </div>
+        <div class="dom-servis-dispatch-admin__actions">
+          <button class="btn btn--primary js-report-export-download"<%= ' disabled' if @reportExport.busy %>><%= if @reportExport.busy then 'Готовлю файл…' else 'Скачать Excel' %></button>
+        </div>
+      </div>
+    </section>
+
+    <section class="dom-servis-dispatch-admin__section">
+      <div class="dom-servis-dispatch-admin__section-head">
+        <div>
+          <h2>ИИ-разбор текста заявок (GigaChat или YandexGPT)</h2>
+          <p>Диспетчер вставляет в форму новой заявки сообщение клиента — из WhatsApp, Telegram, Авито, СМС или почты, — и поля заполняются сами. Без ИИ текст разбирается по правилам; с ИИ разбор точнее. Телефон и адрес от ИИ подставляются, только если они есть в тексте. Заявку всегда создаёт человек.</p>
+        </div>
+      </div>
+
+      <div class="dom-servis-dispatch-admin__settings-card">
+        <% if !@ai.loaded: %>
+          <p class="dom-servis-dispatch-admin__setting-hint">Загрузка настроек…</p>
+        <% else: %>
+          <div class="form-group dom-servis-dispatch-admin__setting">
+            <label>
+              <input type="checkbox" class="js-ai-enabled"<%= ' checked' if @ai.enabled %><%= ' disabled' if !@ai.authKeySet %>>
+              Разбирать текст через ИИ
+            </label>
+            <% if !@ai.authKeySet: %>
+              <p class="dom-servis-dispatch-admin__setting-hint">Сначала сохраните ключ.</p>
+            <% end %>
+          </div>
+
+          <div class="form-group dom-servis-dispatch-admin__setting">
+            <label for="dom-servis-ai-provider">Способ подключения</label>
+            <select id="dom-servis-ai-provider" class="form-control js-ai-provider">
+              <% for provider in @ai.providerOptions: %>
+                <option value="<%= provider.id %>"<%= ' selected' if provider.id is @ai.provider %>><%= provider.label %></option>
+              <% end %>
+            </select>
+            <p class="dom-servis-dispatch-admin__setting-hint">Новым пользователям GigaChat API Сбера даёт бесплатный пакет Freemium. С 1 сентября 2026 года платный доступ к GigaChat для новых клиентов — через Cloud.ru Foundation Models. YandexGPT работает без сертификата Минцифры, оплата — по факту в Yandex Cloud.</p>
+          </div>
+
+          <div class="form-group dom-servis-dispatch-admin__setting">
+            <label for="dom-servis-ai-auth-key"><%= if @ai.provider is 'gigachat' then 'Ключ авторизации' else 'API-ключ' %></label>
+            <input id="dom-servis-ai-auth-key" class="form-control js-ai-auth-key" type="password" autocomplete="off" spellcheck="false" placeholder="<%= if @ai.authKeySet then 'Ключ сохранён — вставьте новый, чтобы заменить' else 'Ключ из личного кабинета' %>">
+            <p class="dom-servis-dispatch-admin__setting-hint">Ключ хранится только на сервере и больше нигде не показывается.</p>
+          </div>
+
+          <% if @ai.provider is 'chat_completions': %>
+            <div class="form-group dom-servis-dispatch-admin__setting">
+              <label for="dom-servis-ai-base-url">Адрес API</label>
+              <input id="dom-servis-ai-base-url" class="form-control js-ai-base-url" type="url" value="<%= @ai.baseUrl %>">
+              <p class="dom-servis-dispatch-admin__setting-hint">Для Cloud.ru — https://foundation-models.api.cloud.ru/v1. Название модели возьмите из списка, который покажет «Проверить подключение».</p>
+            </div>
+          <% else if @ai.provider is 'yandex': %>
+            <div class="form-group dom-servis-dispatch-admin__setting">
+              <label for="dom-servis-ai-folder-id">ID каталога Yandex Cloud</label>
+              <input id="dom-servis-ai-folder-id" class="form-control js-ai-folder-id" type="text" autocomplete="off" spellcheck="false" placeholder="b1g…" value="<%= @ai.folderId %>">
+              <p class="dom-servis-dispatch-admin__setting-hint">Каталог, в котором создан сервисный аккаунт с ролью ai.languageModels.user. Его ID — на странице каталога в консоли Yandex Cloud.</p>
+            </div>
+          <% else: %>
+            <div class="form-group dom-servis-dispatch-admin__setting">
+              <label for="dom-servis-ai-scope">Тип доступа</label>
+              <select id="dom-servis-ai-scope" class="form-control js-ai-scope">
+                <% for scope in @ai.scopeOptions: %>
+                  <option value="<%= scope.id %>"<%= ' selected' if scope.id is @ai.scope %>><%= scope.label %></option>
+                <% end %>
+              </select>
+            </div>
+          <% end %>
+
+          <div class="form-group dom-servis-dispatch-admin__setting">
+            <label for="dom-servis-ai-model">Модель</label>
+            <input id="dom-servis-ai-model" class="form-control js-ai-model" type="text" list="dom-servis-ai-models" value="<%= @ai.model %>">
+            <datalist id="dom-servis-ai-models">
+              <% for model in @ai.models: %>
+                <option value="<%= model %>"></option>
+              <% end %>
+            </datalist>
+            <% if @ai.provider is 'gigachat': %>
+              <p class="dom-servis-dispatch-admin__setting-hint">GigaChat-2 — дешевле, GigaChat-2-Pro — точнее (рекомендуется), GigaChat-2-Max — самая сильная.</p>
+            <% else if @ai.provider is 'yandex': %>
+              <p class="dom-servis-dispatch-admin__setting-hint">yandexgpt/latest — YandexGPT Pro, точнее (рекомендуется); yandexgpt-lite/latest — дешевле; yandexgpt/rc — новая версия Pro. Можно вставить и полный адрес модели gpt://….</p>
+            <% end %>
+          </div>
+
+          <% if @ai.provider is 'gigachat': %>
+            <p class="dom-servis-dispatch-admin__setting-hint">GigaChat работает с сертификатом Минцифры: один раз загрузите корневой сертификат Russian Trusted Root CA в Управление → Безопасность → SSL-сертификаты.</p>
+          <% end %>
+
+          <% if @ai.check: %>
+            <% if @ai.check.ok: %>
+              <div class="alert alert-success">
+                Подключение работает.
+                <% if @ai.check.sample: %>Пробный разбор: <%= @ai.check.sample %>.<% end %>
+                <% if @ai.check.models.length > 0: %>Доступные модели: <%= @ai.check.models.join(', ') %>.<% end %>
+                <% if @ai.check.models.length > 0 && !@ai.check.modelAvailable: %> Выбранной модели в этом списке нет — выберите модель из списка.<% end %>
+              </div>
+            <% else: %>
+              <div class="alert alert-danger"><%= @ai.check.error %></div>
+            <% end %>
+          <% end %>
+
+          <div class="dom-servis-dispatch-admin__actions">
+            <button class="btn btn--primary js-ai-save"<%= ' disabled' if @ai.busy %>>Сохранить</button>
+            <button class="btn js-ai-check"<%= ' disabled' if @ai.busy || !@ai.authKeySet %>>Проверить подключение</button>
+            <% if @ai.authKeySet: %>
+              <button class="btn btn--danger js-ai-clear-key"<%= ' disabled' if @ai.busy %>>Удалить ключ</button>
+            <% end %>
+          </div>
+        <% end %>
+      </div>
+    </section>
+
+    <section class="dom-servis-dispatch-admin__section">
+      <div class="dom-servis-dispatch-admin__section-head">
+        <div>
           <h2><%- @T('Deadline warning') %></h2>
           <p><%- @T('Set how many minutes before the visit deadline a pool job should turn red on the board.') %></p>
         </div>
