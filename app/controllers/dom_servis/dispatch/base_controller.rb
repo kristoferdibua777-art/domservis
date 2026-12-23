@@ -11,7 +11,17 @@ class DomServis::Dispatch::BaseController < ApplicationController
   private
 
   def dispatch_job_scope
-    policy_scope(DomServis::DispatchJob)
+    scope = policy_scope(DomServis::DispatchJob)
+    partner = dispatch_board_partner
+    return scope if !partner
+
+    scope.where(organization_id: partner.organization.id)
+  end
+
+  def dispatch_board_partner
+    return if current_user.permissions?('dom_servis.admin') || !current_user.permissions?('dom_servis.dispatcher')
+
+    @dispatch_board_partner ||= DomServis::Dispatch::BoardPartner.for(current_user)
   end
 
   def dispatch_staff_access?
