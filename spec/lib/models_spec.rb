@@ -104,11 +104,12 @@ RSpec.describe Models do
         references = described_class.references('Organization', organization.id, true)
 
         expect(references).to eq({
-                                   'DomServis::DispatchJob'   => { 'organization_id'=>0 },
-                                   'DomServis::PartnerRate'   => { 'organization_id'=>0 },
-                                   'DomServis::RequestSource' => { 'organization_id'=>0 },
-                                   'Ticket'                   => { 'organization_id'=>0 },
-                                   'User'                     => { 'organization_id'=>1 },
+                                   'DomServis::DispatchJob'      => { 'organization_id'=>0 },
+                                   'DomServis::IntakeAuditEvent' => { 'organization_id'=>0 },
+                                   'DomServis::PartnerRate'      => { 'organization_id'=>0 },
+                                   'DomServis::RequestSource'    => { 'organization_id'=>0 },
+                                   'Ticket'                      => { 'organization_id'=>0 },
+                                   'User'                        => { 'organization_id'=>1 },
                                  })
       end
 
