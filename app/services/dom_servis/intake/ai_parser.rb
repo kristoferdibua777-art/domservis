@@ -1,21 +1,19 @@
 # Copyright (C) 2012-2026 Zammad Foundation, https://zammad-foundation.org/
 
-# Asks GigaChat (or the service set in DomServis::Intake::AISettings) to read a pasted client message and fill the dispatch job
-# fields. The model has to answer by calling the fill_dispatch_job function,
-# so the reply is a fixed set of fields instead of free text. The values are
-# not trusted: DomServis::Intake::TextDraft checks them against the text.
+# Parses only a fixed synthetic sample for administrator connectivity checks.
+# The API deliberately does not accept caller-supplied message text.
 class DomServis::Intake::AIParser
+  CHECK_TEXT = 'Котёл Baxi не греет, ошибка E03. Можно завтра после 18.'.freeze
   FUNCTION_NAME = 'fill_dispatch_job'.freeze
   PRIORITIES = %w[low medium high critical].freeze
   WEEKDAY_NAMES = %w[воскресенье понедельник вторник среда четверг пятница суббота].freeze
 
-  def initialize(text:, today:, settings:, client: nil)
-    @text = text
+  def initialize(today:, settings:, client: nil)
     @today = today
     @client = client || settings.client
   end
 
-  attr_reader :text, :today, :client
+  attr_reader :today, :client
 
   def call
     message = client.chat(messages:, functions: [function_definition], function_call: { name: FUNCTION_NAME })
@@ -32,7 +30,7 @@ class DomServis::Intake::AIParser
   def messages
     [
       { role: 'system', content: system_prompt },
-      { role: 'user', content: "Текст для разбора:\n<<<\n#{text}\n>>>" },
+      { role: 'user', content: "Текст для разбора:\n<<<\n#{CHECK_TEXT}\n>>>" },
     ]
   end
 
