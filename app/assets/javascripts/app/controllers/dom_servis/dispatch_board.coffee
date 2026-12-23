@@ -2167,7 +2167,7 @@ class App.DomServisDispatchBoard extends App.Controller
         jobCode: @jobNumber(job)
         serviceType: job.service_type || 'Без названия'
         address: job.address || 'Адрес не указан'
-        clientName: job.client_name || 'Клиент не указан'
+        clientName: job.client_name || (if job.client_contacts_hidden then 'Контакты после взятия' else 'Клиент не указан')
         clientPhone: job.client_phone || ''
         clientPhoneHref: @phoneHref(job.client_phone)
         receivedLabel: @receivedLabel(job.created_at)
@@ -2273,7 +2273,7 @@ class App.DomServisDispatchBoard extends App.Controller
       title: job.service_type || 'Без названия'
       serviceType: job.service_type || 'Без названия'
       address: job.address || 'Адрес не указан'
-      clientName: job.client_name || 'Клиент не указан'
+      clientName: job.client_name || (if job.client_contacts_hidden then 'Контакты после взятия' else 'Клиент не указан')
       clientPhone: job.client_phone || ''
       clientPhoneHref: @phoneHref(job.client_phone)
       receivedLabel: @receivedLabel(job.created_at)
@@ -2329,8 +2329,8 @@ class App.DomServisDispatchBoard extends App.Controller
         id: 'client'
         label: 'Клиент'
         items: _.compact([
-          @detailItem('Имя', job.client_name || 'Не указано')
-          @phoneDetailItem(job.client_phone)
+          @detailItem('Имя', job.client_name || (if job.client_contacts_hidden then 'Откроется после взятия' else 'Не указано'))
+          (if job.client_contacts_hidden then @detailItem('Телефон', 'Откроется после взятия') else @phoneDetailItem(job.client_phone))
           @detailItem('Заказчик', @resolveOrganizationName(job))
         ])
       }
