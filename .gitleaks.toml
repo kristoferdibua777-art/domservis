@@ -22,3 +22,28 @@ paths = [
 ]
 regexTarget = "line"
 regexes = []
+
+# Restrict exceptions to the generic detector. Other detectors remain active.
+[[rules]]
+id = "generic-api-key"
+
+  [[rules.allowlists]]
+  description = "Public client form routing identifier in static site links"
+  condition = "AND"
+  paths = ['''^svib-site/.*\.html$''']
+  regexTarget = "match"
+  regexes = ['''^request_source_token=[A-Za-z0-9_-]{32}"$''']
+
+  [[rules.allowlists]]
+  description = "Literal synthetic provider fixture in Ruby tests"
+  condition = "AND"
+  paths = ['''^spec/.*_spec\.rb$''']
+  regexTarget = "secret"
+  regexes = ['''^a2V5OnNlY3JldGtleTEyMzQ=$''']
+
+  [[rules.allowlists]]
+  description = "Ruby duration expression, not a credential"
+  condition = "AND"
+  paths = ['''^app/.*\.rb$''']
+  regexTarget = "match"
+  regexes = ['''^MAX_TOKEN_LIFETIME = 25\.minutes\.to_i$''']
